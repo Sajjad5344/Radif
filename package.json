@@ -1,0 +1,13 @@
+{
+  "name": "radif-store",
+  "version": "1.0.0",
+  "description": "سایت مدیریت فروشگاه - پنل فروشنده و فروشگاه آنلاین",
+  "private": true,
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}

@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>رادیف | مدیریت فروشگاه</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">ر</span>
+      <div>
+        <h1>رادیف</h1>
+        <small>مدیریت فروشگاه</small>
+      </div>
+    </div>
+    <nav class="main-nav">
+      <button class="nav-btn active" data-view="seller">پنل فروشنده</button>
+      <button class="nav-btn" data-view="buyer">فروشگاه آنلاین</button>
+    </nav>
+    <div class="top-stat" id="top-stat"></div>
+  </header>
+
+  <!-- ================= پنل فروشنده ================= -->
+  <main id="view-seller" class="view">
+    <nav class="subnav">
+      <button class="sub-btn active" data-page="products">محصولات</button>
+      <button class="sub-btn" data-page="categories">دسته‌بندی‌ها</button>
+      <button class="sub-btn" data-page="new-invoice">فاکتور جدید</button>
+      <button class="sub-btn" data-page="invoices">فاکتورها</button>
+      <button class="sub-btn" data-page="stats">آمار و رتبه‌بندی فروش</button>
+    </nav>
+
+    <!-- محصولات -->
+    <section class="page active" id="page-products">
+      <div class="page-head">
+        <h2>مدیریت اجناس</h2>
+        <div class="head-actions">
+          <input type="search" id="prod-search" placeholder="جستجو در محصولات…" />
+          <button class="btn primary" id="btn-add-product">+ ثبت جنس جدید</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="table" id="products-table">
+          <thead>
+            <tr>
+              <th>محصول</th>
+              <th>دسته</th>
+              <th>قیمت خرید</th>
+              <th>قیمت فروش</th>
+              <th>موجودی</th>
+              <th>سود هر واحد</th>
+              <th>عملیات</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- دسته‌بندی‌ها -->
+    <section class="page" id="page-categories">
+      <div class="page-head">
+        <h2>دسته‌بندی محصولات <span class="hint">(خود فروشنده تعیین می‌کند)</span></h2>
+      </div>
+      <form class="inline-form" id="cat-form">
+        <input type="text" id="cat-name" placeholder="نام دسته‌بندی جدید…" required />
+        <button class="btn primary" type="submit">افزودن دسته</button>
+      </form>
+      <div class="chip-list" id="cat-list"></div>
+    </section>
+
+    <!-- فاکتور جدید -->
+    <section class="page" id="page-new-invoice">
+      <div class="page-head"><h2>زدن فاکتور فروش</h2></div>
+      <div class="invoice-builder">
+        <div class="card">
+          <h3>افزودن کالا به فاکتور</h3>
+          <form id="inv-item-form" class="stack-form">
+            <label>کالا
+              <select id="inv-product"></select>
+            </label>
+            <label>تعداد
+              <input type="number" id="inv-qty" min="1" value="1" />
+            </label>
+            <button class="btn primary" type="submit">افزودن به فاکتور</button>
+          </form>
+          <label class="block-label">نام مشتری
+            <input type="text" id="inv-customer" placeholder="مشتری حضوری" />
+          </label>
+        </div>
+        <div class="card grow">
+          <h3>اقلام فاکتور</h3>
+          <table class="table" id="inv-items-table">
+            <thead>
+              <tr><th>کالا</th><th>تعداد</th><th>قیمت واحد</th><th>جمع</th><th></th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+          <div class="invoice-summary">
+            <div><span>تعداد اقلام:</span> <b id="inv-count">۰</b></div>
+            <div><span>مبلغ کل:</span> <b id="inv-total">۰ تومان</b></div>
+            <div><span>سود این فاکتور:</span> <b id="inv-profit">۰ تومان</b></div>
+          </div>
+          <div class="row-actions">
+            <button class="btn ghost" id="inv-clear">پاک کردن</button>
+            <button class="btn success" id="inv-save">ثبت فاکتور و کم کردن از موجودی</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- لیست فاکتورها -->
+    <section class="page" id="page-invoices">
+      <div class="page-head">
+        <h2>فاکتورهای ثبت‌شده</h2>
+        <div class="head-actions">
+          <select id="inv-filter">
+            <option value="all">همه</option>
+            <option value="seller">فروش حضوری</option>
+            <option value="buyer">سفارش آنلاین</option>
+          </select>
+        </div>
+      </div>
+      <div id="invoices-list" class="invoice-list"></div>
+    </section>
+
+    <!-- آمار -->
+    <section class="page" id="page-stats">
+      <div class="page-head"><h2>آمار فروش و رتبه‌بندی محصولات</h2></div>
+      <div class="stat-grid" id="stat-cards"></div>
+
+      <div class="rank-grid">
+        <div class="card">
+          <h3>🏆 بیشترین فروش (بر اساس تعداد)</h3>
+          <table class="table rank-table" id="rank-most-sales"></table>
+        </div>
+        <div class="card">
+          <h3>🥉 کمترین فروش (بر اساس تعداد)</h3>
+          <table class="table rank-table" id="rank-least-sales"></table>
+        </div>
+        <div class="card">
+          <h3>💰 بیشترین سود</h3>
+          <table class="table rank-table" id="rank-most-profit"></table>
+        </div>
+        <div class="card">
+          <h3>📉 کمترین سود</h3>
+          <table class="table rank-table" id="rank-least-profit"></table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ================= فروشگاه آنلاین ================= -->
+  <main id="view-buyer" class="view">
+    <div class="shop-toolbar">
+      <input type="search" id="shop-search" placeholder="جستجوی محصول…" />
+      <select id="shop-sort">
+        <option value="new">جدیدترین</option>
+        <option value="sales">پرفروش‌ترین</option>
+        <option value="cheap">ارزان‌ترین</option>
+        <option value="expensive">گران‌ترین</option>
+        <option value="name">نام (الفبا)</option>
+      </select>
+      <label class="check"><input type="checkbox" id="shop-instock" /> فقط موجود</label>
+      <button class="btn ghost" id="shop-reset">پاک کردن فیلترها</button>
+    </div>
+
+    <div class="shop-layout">
+      <aside class="filters">
+        <h3>دسته‌بندی‌ها</h3>
+        <div id="shop-cats" class="cat-filter"></div>
+        <h3>محدوده قیمت (تومان)</h3>
+        <div class="price-range">
+          <input type="number" id="price-min" placeholder="از" min="0" />
+          <input type="number" id="price-max" placeholder="تا" min="0" />
+        </div>
+        <button class="btn primary full" id="price-apply">اعمال فیلتر قیمت</button>
+        <div class="filter-summary" id="filter-summary"></div>
+      </aside>
+
+      <section class="shop-main">
+        <div class="results-head">
+          <span id="results-count"></span>
+        </div>
+        <div class="product-grid" id="shop-grid"></div>
+        <div class="empty" id="shop-empty" hidden>محصولی با این مشخصات پیدا نشد.</div>
+      </section>
+    </div>
+  </main>
+
+  <!-- سبد خرید -->
+  <button class="cart-fab" id="cart-fab">
+    🛒 <span id="cart-badge">۰</span>
+  </button>
+
+  <div class="drawer-backdrop" id="drawer-backdrop" hidden></div>
+  <aside class="cart-drawer" id="cart-drawer" hidden>
+    <div class="drawer-head">
+      <h2>سبد خرید</h2>
+      <button class="icon-btn" id="cart-close">✕</button>
+    </div>
+    <div id="cart-items" class="cart-items"></div>
+    <div class="cart-foot">
+      <label>نام خریدار (اختیاری)
+        <input type="text" id="buyer-name" placeholder="نام شما" />
+      </label>
+      <div class="cart-total">مبلغ قابل پرداخت: <b id="cart-total">۰ تومان</b></div>
+      <button class="btn success full" id="checkout">ثبت سفارش</button>
+    </div>
+  </aside>
+
+  <!-- مودال محصول -->
+  <div class="modal-backdrop" id="modal-backdrop" hidden>
+    <div class="modal">
+      <div class="modal-head">
+        <h2 id="modal-title">ثبت جنس جدید</h2>
+        <button class="icon-btn" id="modal-close">✕</button>
+      </div>
+      <form id="product-form" class="stack-form">
+        <input type="hidden" id="p-id" />
+        <label>نام محصول *
+          <input type="text" id="p-name" required />
+        </label>
+        <label>دسته‌بندی
+          <select id="p-category"><option value="">بدون دسته</option></select>
+        </label>
+        <label>توضیحات
+          <textarea id="p-desc" rows="2"></textarea>
+        </label>
+        <div class="two-col">
+          <label>قیمت خرید (تومان) *
+            <input type="number" id="p-purchase" min="0" required />
+          </label>
+          <label>قیمت فروش (تومان) *
+            <input type="number" id="p-price" min="0" required />
+          </label>
+        </div>
+        <label>تعداد موجودی *
+          <input type="number" id="p-qty" min="0" required />
+        </label>
+        <div class="modal-foot">
+          <button type="button" class="btn ghost" id="modal-cancel">انصراف</button>
+          <button type="submit" class="btn primary">ذخیره</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
