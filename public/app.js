@@ -19,6 +19,8 @@ const money = (n) => `${fmt(n)} تومان`;
 const catName = (id) => (state.categories.find((x) => x.id === id) || {}).name || 'بدون دسته';
 const productById = (id) => state.products.find((p) => p.id === id);
 const isSeller = () => currentUser && currentUser.role === 'seller';
+// مهمان تعداد دقیق نمی‌بیند؛ فقط «موجود/ناموجود» — فروشنده عدد واقعی دارد
+const stockOf = (p) => (p.quantity != null ? p.quantity : p.available ? Infinity : 0);
 
 /* ===== آیکون‌های SVG سفارشی (به‌جای ایموجی) ===== */
 const svg = (inner, sw = 1.7) =>
@@ -217,9 +219,20 @@ $('#back-shop').addEventListener('click', () => (location.hash = '#/'));
 /* ---------------- صفحه جستجو ---------------- */
 const searchState = { q: '' };
 
+function syncSearchHash() {
+  const h = '#/search?q=' + encodeURIComponent(searchState.q);
+  if (location.hash !== h) history.replaceState(null, '', h);
+}
+
 function showSearchPage(hash) {
   const qi = hash.indexOf('?q=');
-  if (qi > -1) searchState.q = decodeURIComponent(hash.slice(qi + 3));
+  if (qi > -1) {
+    try {
+      searchState.q = decodeURIComponent(hash.slice(qi + 3));
+    } catch (err) {
+      searchState.q = ''; // هش خراب (درصد ناقص) نباید سایت را از کار بیندازد
+    }
+  }
   $$('.view').forEach((v) => v.classList.remove('active'));
   $('#view-search').classList.add('active');
   document.body.classList.add('shop-mode');
@@ -252,10 +265,12 @@ function renderSearch() {
 $('#search-page-form').addEventListener('submit', (e) => {
   e.preventDefault();
   searchState.q = $('#sp-search').value;
+  syncSearchHash();
   renderSearch();
 });
 $('#sp-search').addEventListener('input', (e) => {
   searchState.q = e.target.value;
+  syncSearchHash(); // بازگشت/اشتراک‌گذاری مرورگر با عبارت جستجو هماهنگ می‌ماند
   renderSearch();
 });
 
@@ -267,10 +282,6 @@ let lastOrder = null;
 function currentDelivery() {
   const el = document.querySelector('input[name="delivery"]:checked');
   return el ? el.value : 'courier';
-}
-function currentPayment() {
-  const el = document.querySelector('input[name="payment"]:checked');
-  return el ? el.value : 'online';
 }
 
 function renderCheckout() {
@@ -322,88 +333,59 @@ function showCheckoutPage() {
 $$('input[name="delivery"]').forEach((r) =>
   r.addEventListener('change', () => renderCheckout())
 );
-$$('input[name="payment"]').forEach((r) =>
-  r.addEventListener('change', () => {
-    $('#card-fields').hidden = currentPayment() !== 'online';
-  })
-);
-
-/* قالب‌بندی ورودی‌های پرداخت */
-const onlyDigits = (v) => v.replace(/\D/g, '');
-$('#co-card').addEventListener('input', (e) => {
-  const d = onlyDigits(e.target.value).slice(0, 16);
-  e.target.value = d.replace(/(\d{4})(?=\d)/g, '$1 ');
-});
+/* قالب‌بندی ورودی‌های تحویل */
+const toLatin = (s) => String(s)
+  .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+  .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660));
+const onlyDigits = (v) => toLatin(v).replace(/[^\d]/g, '');
 $('#co-postal').addEventListener('input', (e) => {
   e.target.value = onlyDigits(e.target.value).slice(0, 10);
 });
 $('#co-phone').addEventListener('input', (e) => {
   e.target.value = onlyDigits(e.target.value).slice(0, 11);
 });
-$('#co-exp-m').addEventListener('input', (e) => {
-  e.target.value = onlyDigits(e.target.value).slice(0, 2);
-});
-$('#co-exp-y').addEventListener('input', (e) => {
-  e.target.value = onlyDigits(e.target.value).slice(0, 2);
-});
-$('#co-cvv').addEventListener('input', (e) => {
-  e.target.value = onlyDigits(e.target.value).slice(0, 4);
-});
 
-$('#co-submit').addEventListener('click', async () => {
+const DELIVERY_TIME_LABEL = { asap: 'فوری', morning: 'صبح', afternoon: 'عصر' };
+
+$('#checkout-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
   if (!cart.length) return toast('سبد خرید خالی است', 'error');
   const name = $('#co-name').value.trim();
-  const phone = $('#co-phone').value.trim();
+  const phone = onlyDigits($('#co-phone').value).slice(0, 11);
   const address = $('#co-address').value.trim();
-  const postal = $('#co-postal').value.trim();
+  const postal = onlyDigits($('#co-postal').value).slice(0, 10);
   const delivery = currentDelivery();
-  const payment = currentPayment();
+  const needsAddress = delivery === 'courier' || delivery === 'post';
 
   if (name.length < 3) return toast('نام و نام خانوادگی را وارد کنید', 'error');
   if (!/^09\d{9}$/.test(phone)) return toast('شماره موبایل معتبر وارد کنید (مثال: ۰۹۱۲۱۲۳۴۵۶۷)', 'error');
-  if (address.length < 10) return toast('آدرس کامل را وارد کنید', 'error');
-  if (!/^\d{10}$/.test(postal)) return toast('کد پستی باید ۱۰ رقم باشد', 'error');
+  if (needsAddress) {
+    if (address.length < 10) return toast('آدرس کامل را وارد کنید', 'error');
+    if (!/^0\d{9}$/.test(postal)) return toast('کد پستی باید ۱۰ رقم باشد', 'error');
+  }
 
   const checkout = {
     phone,
-    address,
+    address: needsAddress ? address : '',
     city: $('#co-city').value.trim(),
-    postalCode: postal,
+    postalCode: needsAddress ? postal : '',
     delivery,
     deliveryTime: $('#co-time').value,
-    payment,
-    cardLast4: '',
   };
 
-  if (payment === 'online') {
-    const card = onlyDigits($('#co-card').value);
-    const m = $('#co-exp-m').value;
-    const y = $('#co-exp-y').value;
-    const cvv = $('#co-cvv').value;
-    if (card.length !== 16) return toast('شماره کارت باید ۱۶ رقم باشد', 'error');
-    const mm = Number(m);
-    if (!(mm >= 1 && mm <= 12)) return toast('ماه انقضا بین ۱ تا ۱۲ است', 'error');
-    if (y.length !== 2) return toast('سال انقضا را وارد کنید', 'error');
-    if (cvv.length < 3) return toast('کد CVV2 را وارد کنید', 'error');
-    checkout.cardLast4 = card.slice(-4);
-  }
-
   try {
-    const inv = await api('/api/invoices', 'POST', {
-      items: cart.map((c) => ({ productId: c.productId, quantity: c.quantity })),
+    const r = await api('/api/orders/checkout', 'POST', {
+      items: cart.map((c) => ({ id: c.productId, quantity: c.quantity })),
       customer: name,
-      type: 'buyer',
       checkout,
     });
-    const { total } = cartTotals();
-    const fee = DELIVERY_FEE[delivery];
-    lastOrder = { id: inv.id, total: total + fee, delivery, deliveryTime: checkout.deliveryTime };
+    lastOrder = { id: r.id, total: r.total, delivery, deliveryTime: checkout.deliveryTime };
     cart.length = 0;
     renderCart();
     $('#checkout-main').hidden = true;
     $('#checkout-success').hidden = false;
-    $('#success-line').innerHTML = `سفارش شماره <b>${fmt(inv.id)}</b> با مبلغ <b>${money(total + fee)}</b> ثبت شد.`;
-    $('#success-sub').textContent = `روش تحویل: ${DELIVERY_LABEL[delivery]} · بازهٔ ${checkout.deliveryTime} — کالاها به‌زودی بسته‌بندی و ارسال می‌شوند.`;
+    $('#success-line').innerHTML = `سفارش شماره <b>${fmt(r.id)}</b> با مبلغ <b>${money(r.total)}</b> ثبت شد.`;
+    $('#success-sub').textContent = `روش تحویل: ${DELIVERY_LABEL[delivery]} · بازهٔ ${DELIVERY_TIME_LABEL[checkout.deliveryTime] || checkout.deliveryTime} — کالاها به‌زودی بسته‌بندی و ارسال می‌شوند.`;
     window.scrollTo({ top: 0 });
     toast('سفارش با موفقیت ثبت شد');
     await loadState();
@@ -552,6 +534,7 @@ function openProductModal(product) {
   $('#p-price').value = product ? product.price : '';
   $('#p-qty').value = product ? product.quantity : '';
   pendingImage = undefined;
+  checkPriceWarn();
   updateImagePreview(product && product.image ? product.image : null);
   $('#p-image').value = '';
   $('#modal-backdrop').hidden = false;
@@ -632,18 +615,44 @@ $('#p-image').addEventListener('change', async (e) => {
   }
 });
 
+function checkPriceWarn() {
+  const w = $('#price-warn');
+  if (!w) return;
+  const pp = Number(toLatin($('#p-purchase').value));
+  const pr = Number(toLatin($('#p-price').value));
+  const bad = Number.isFinite(pp) && Number.isFinite(pr) && $('#p-price').value !== '' && pr < pp;
+  w.hidden = !bad;
+  if (bad) w.textContent = 'هشدار: قیمت فروش کمتر از قیمت خرید است!';
+}
+$('#p-price').addEventListener('input', checkPriceWarn);
+$('#p-purchase').addEventListener('input', checkPriceWarn);
+
 $('#product-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const id = $('#p-id').value;
   const categoryId = $('#p-category').value;
   if (!categoryId) return toast('دسته‌بندی را انتخاب کنید — جنس بدون دسته‌بندی ثبت نمی‌شود', 'error');
+  const name = $('#p-name').value.trim();
+  const description = $('#p-desc').value.trim();
+  const purchasePrice = Number(toLatin($('#p-purchase').value));
+  const price = Number(toLatin($('#p-price').value));
+  const quantity = Number(toLatin($('#p-qty').value));
+  if (name.length < 2 || name.length > 60) return toast('نام محصول باید ۲ تا ۶۰ کاراکتر باشد', 'error');
+  if (description.length > 500) return toast('توضیحات حداکثر ۵۰۰ کاراکتر باشد', 'error');
+  if (!Number.isFinite(purchasePrice) || purchasePrice < 0 || purchasePrice > 1e9)
+    return toast('قیمت خرید نامعتبر است (حداکثر ۱٬۰۰۰٬۰۰۰٬۰۰۰ تومان)', 'error');
+  if (!Number.isFinite(price) || price < 0 || price > 1e9)
+    return toast('قیمت فروش نامعتبر است (حداکثر ۱٬۰۰۰٬۰۰۰٬۰۰۰ تومان)', 'error');
+  if (!Number.isInteger(quantity) || quantity < 0 || quantity > 100000)
+    return toast('موجودی باید عدد صحیح بین ۰ تا ۱۰۰۰۰۰ باشد', 'error');
+  if (price < purchasePrice) toast('هشدار: قیمت فروش کمتر از قیمت خرید است', 'error');
   const body = {
-    name: $('#p-name').value,
-    description: $('#p-desc').value,
+    name,
+    description,
     categoryId,
-    purchasePrice: $('#p-purchase').value,
-    price: $('#p-price').value,
-    quantity: $('#p-qty').value,
+    purchasePrice,
+    price,
+    quantity,
   };
   if (id) {
     if (pendingImage !== undefined) body.image = pendingImage;
@@ -816,6 +825,7 @@ function renderInvoices() {
           <span class="no">فاکتور #${fmt(inv.id)}</span>
           ${badge}
           <span class="date">${escapeHtml(inv.customer)} · ${d}</span>
+          <button class="btn small ghost" onclick="printInvoice(${inv.id})">چاپ</button>
           <span class="money">
             <span>فروش: <b>${money(inv.total)}</b></span>
             <span>خرید: <b>${money(inv.cost)}</b></span>
@@ -835,8 +845,8 @@ function renderInvoices() {
             ? `<div class="inv-ship">
                 گیرنده: ${escapeHtml(inv.customer)} · ${escapeHtml(inv.shipping.phone)}<br />
                 نشانی: ${escapeHtml(inv.shipping.address)}${inv.shipping.city ? '، ' + escapeHtml(inv.shipping.city) : ''} — کد پستی ${escapeHtml(inv.shipping.postalCode)}<br />
-                تحویل: ${DELIVERY_LABEL[inv.shipping.delivery] || ''} · ${escapeHtml(inv.shipping.deliveryTime || '')} ·
-                پرداخت: ${inv.shipping.payment === 'online' ? `اینترنتی (کارت ‪‎•••• ${escapeHtml(inv.shipping.cardLast4 || '')}‬)` : 'در محل تحویل'}
+                تحویل: ${DELIVERY_LABEL[inv.shipping.delivery] || ''} · بازه ${escapeHtml(DELIVERY_TIME_LABEL[inv.shipping.deliveryTime] || inv.shipping.deliveryTime || '')} ·
+                هزینه حمل: ${fmt(inv.shipping.deliveryFee || 0)} تومان · پرداخت: در محل تحویل
               </div>`
             : ''
         }
@@ -851,15 +861,26 @@ async function renderStats() {
   try {
     stats = await api('/api/stats');
   } catch (e) {
-    return;
+    return; // مهمان/خریدار — صفحه آمار فقط فروشنده
   }
+  const th = Number.isFinite(stats.lowStockThreshold) ? stats.lowStockThreshold : 5;
+  const thInput = $('#threshold-input');
+  if (thInput && document.activeElement !== thInput) thInput.value = th;
 
-  $('#stat-cards').innerHTML = `
+  const low = stats.lowStockList || [];
+  const alertHtml = low.length
+    ? `<div class="stock-alert">
+        <span class="sa-ic">${ICONS.box}</span>
+        <span><b>${fmt(low.length)} محصول</b> زیر آستانهٔ ${fmt(th)} واحد: ${low.map((x) => `${escapeHtml(x.name)} (${fmt(x.quantity)})`).join('، ')}</span>
+      </div>`
+    : '';
+
+  $('#stat-cards').innerHTML = alertHtml + `
     <div class="stat-card"><div class="label">مجموع فروش</div><div class="value blue">${money(stats.totalSales)}</div><div class="sub">${fmt(stats.invoiceCount)} فاکتور · ${fmt(stats.itemsSold)} قلم فروش</div></div>
     <div class="stat-card"><div class="label">مقدار خرید (بهای کالای فروخته‌شده)</div><div class="value amber">${money(stats.totalCost)}</div><div class="sub">بهای تمام‌شده اجناس فروخته‌شده</div></div>
-    <div class="stat-card"><div class="label">سود خالص</div><div class="value green">${money(stats.totalProfit)}</div><div class="sub">مجموع فروش منهای مجموع خرید</div></div>
+    <div class="stat-card"><div class="label">سود خالص</div><div class="value green">${money(stats.totalProfit)}</div><div class="sub">مجموع فروش (با حمل) منهای مجموع خرید</div></div>
     <div class="stat-card"><div class="label">ارزش موجودی انبار</div><div class="value">${money(stats.inventoryValue)}</div><div class="sub">به قیمت خرید · ${fmt(stats.productCount)} محصول</div></div>
-    <div class="stat-card"><div class="label">کالاهای کم‌موجودی</div><div class="value ${stats.lowStock > 0 ? 'red' : ''}">${fmt(stats.lowStock)}</div><div class="sub">موجودی ۵ یا کمتر</div></div>
+    <div class="stat-card"><div class="label">کالاهای کم‌موجودی</div><div class="value ${stats.lowStock > 0 ? 'red' : ''}">${fmt(stats.lowStock)}</div><div class="sub">موجودی ${fmt(th)} یا کمتر</div></div>
   `;
 
   const rankTable = (rows, type) => {
@@ -868,10 +889,11 @@ async function renderStats() {
       .slice(0, 10)
       .map((r, i) => {
         const first = type === 'profit' ? money(r.profit) : `${fmt(r.qty)} عدد`;
+        const warn = type === 'profit' && r.profit < 0 ? ' style="color:var(--red)"' : '';
         return `<tr>
           <td class="rank-pos">${fmt(i + 1)}</td>
           <td>${escapeHtml(r.name)}</td>
-          <td>${first}</td>
+          <td${warn}>${first}</td>
           <td style="color:var(--muted);font-size:12px">${money(r.revenue)}</td>
         </tr>`;
       })
@@ -882,7 +904,118 @@ async function renderStats() {
   $('#rank-least-sales').innerHTML = `<thead><tr><th>#</th><th>محصول</th><th>تعداد فروش</th><th>مبلغ فروش</th></tr></thead><tbody>${rankTable(stats.rankings.leastSales, 'qty')}</tbody>`;
   $('#rank-most-profit').innerHTML = `<thead><tr><th>#</th><th>محصول</th><th>سود</th><th>مبلغ فروش</th></tr></thead><tbody>${rankTable(stats.rankings.mostProfit, 'profit')}</tbody>`;
   $('#rank-least-profit').innerHTML = `<thead><tr><th>#</th><th>محصول</th><th>سود</th><th>مبلغ فروش</th></tr></thead><tbody>${rankTable(stats.rankings.leastProfit, 'profit')}</tbody>`;
+
+  try {
+    const d = await api('/api/stats/daily?days=14');
+    renderDaily(d.days || []);
+  } catch (e) {}
 }
+
+function renderDaily(days) {
+  const box = $('#daily-chart');
+  if (!box) return;
+  const max = Math.max(1, ...days.map((x) => x.total));
+  box.innerHTML = `<div class="days">` +
+    days
+      .map((x) => {
+        const h = x.total > 0 ? Math.max(6, Math.round((x.total / max) * 100)) : 2;
+        return `<div class="day" title="${x.label}: ${money(x.total)} (${fmt(x.orders)} سفارش)">
+          <div class="bar ${x.total > 0 ? '' : 'zero'}" style="height:${h}%"></div>
+          <span class="day-label">${x.label}</span>
+        </div>`;
+      })
+      .join('') +
+    `</div>
+    <div class="days-legend">هر ستون = فروش یک روز (تومان) · مجموع ${money(days.reduce((s, x) => s + x.total, 0))}</div>`;
+}
+
+/* آستانهٔ کم‌موجودی — قابل تنظیم */
+$('#threshold-save').addEventListener('click', async () => {
+  const v = Number(toLatin($('#threshold-input').value));
+  if (!Number.isInteger(v) || v < 0 || v > 10000) return toast('آستانه باید عدد صحیح بین ۰ تا ۱۰۰۰۰ باشد', 'error');
+  try {
+    await api('/api/settings', 'PUT', { lowStockThreshold: v });
+    toast('آستانه ذخیره شد');
+    renderStats();
+  } catch (e) {
+    toast(e.message, 'error');
+  }
+});
+
+/* خروجی CSV (فروشنده) */
+function downloadCsv(filename, rows) {
+  const esc = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+  const csv = '\uFEFF' + rows.map((r) => r.map(esc).join(',')).join('\r\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+}
+
+$('#export-products').addEventListener('click', () => {
+  if (!isSeller()) return toast('خروجی CSV فقط برای فروشنده', 'error');
+  const rows = [['نام', 'دسته', 'قیمت فروش', 'قیمت خرید', 'موجودی', 'توضیحات']];
+  for (const p of state.products) rows.push([p.name, catName(p.categoryId), p.price, p.purchasePrice, p.quantity, p.description || '']);
+  downloadCsv('products-radif.csv', rows);
+  toast('خروجی محصولات آماده شد');
+});
+
+$('#export-invoices').addEventListener('click', () => {
+  if (!isSeller()) return toast('خروجی CSV فقط برای فروشنده', 'error');
+  const rows = [['شماره', 'نوع', 'مشتری', 'تاریخ', 'جمع کل', 'بهای تمام‌شده', 'سود', 'موبایل', 'نشانی']];
+  for (const inv of state.invoices) {
+    rows.push([
+      inv.id,
+      inv.type === 'buyer' ? 'سفارش آنلاین' : 'فروش حضوری',
+      inv.customer,
+      inv.date,
+      inv.total,
+      inv.cost,
+      inv.profit,
+      inv.shipping ? inv.shipping.phone : '',
+      inv.shipping ? `${inv.shipping.address} ${inv.shipping.city} ${inv.shipping.postalCode}` : '',
+    ]);
+  }
+  downloadCsv('invoices-radif.csv', rows);
+  toast('خروجی فاکتورها آماده شد');
+});
+
+/* چاپ فاکتور */
+window.printInvoice = (id) => {
+  const inv = state.invoices.find((x) => x.id === id);
+  if (!inv) return;
+  const d = new Date(inv.date).toLocaleString('fa-IR');
+  $('#print-area').innerHTML = `
+    <div class="print-doc">
+      <h1>فروشگاه ردیف — فاکتور #${fmt(inv.id)}</h1>
+      <div class="print-meta">تاریخ: ${d} · مشتری: ${escapeHtml(inv.customer)} · نوع: ${inv.type === 'buyer' ? 'سفارش آنلاین' : 'فروش حضوری'}</div>
+      <table>
+        <thead><tr><th>#</th><th>کالا</th><th>تعداد</th><th>قیمت واحد</th><th>مبلغ</th><th>سود</th></tr></thead>
+        <tbody>
+          ${inv.items
+            .map(
+              (it, i) =>
+                `<tr><td>${fmt(i + 1)}</td><td>${escapeHtml(it.name)}</td><td>${fmt(it.quantity)}</td><td>${money(it.price)}</td><td>${money(it.total)}</td><td>${money(it.profit)}</td></tr>`
+            )
+            .join('')}
+        </tbody>
+      </table>
+      <div class="print-totals">
+        <div>جمع کالاها: <b>${money(inv.goodsTotal != null ? inv.goodsTotal : inv.total)}</b></div>
+        ${inv.shipping ? `<div>هزینه ارسال (${DELIVERY_LABEL[inv.shipping.delivery] || ''}): <b>${fmt(inv.shipping.deliveryFee || 0)} تومان</b></div>` : ''}
+        <div class="grand">مبلغ قابل پرداخت: <b>${money(inv.total)}</b></div>
+        <div>بهای تمام‌شده: <b>${money(inv.cost)}</b></div>
+        <div class="profit">سود خالص: <b>${money(inv.profit)}</b></div>
+        ${inv.shipping ? `<div class="ship">گیرنده: ${escapeHtml(inv.customer)} · ${escapeHtml(inv.shipping.phone)}<br/>نشانی: ${escapeHtml(inv.shipping.address)}${inv.shipping.city ? '، ' + escapeHtml(inv.shipping.city) : ''} — کد پستی ${escapeHtml(inv.shipping.postalCode)}<br/>پرداخت: در محل تحویل</div>` : ''}
+      </div>
+      <div class="print-note">امضا فروشنده: _________________</div>
+    </div>`;
+  window.print();
+};
 
 /* ---------------- فروشگاه آنلاین ---------------- */
 const shop = { category: 'all', min: null, max: null, sort: 'new', inStock: false };
@@ -912,7 +1045,7 @@ function filteredProducts() {
     if (shop.category !== 'all' && p.categoryId !== shop.category) return false;
     if (shop.min != null && p.price < shop.min) return false;
     if (shop.max != null && p.price > shop.max) return false;
-    if (shop.inStock && p.quantity <= 0) return false;
+    if (shop.inStock && stockOf(p) <= 0) return false;
     return true;
   });
   const sorters = {
@@ -931,7 +1064,7 @@ function thumbHtml(p) {
 }
 
 function productCard(p) {
-  const out = p.quantity <= 0;
+  const out = stockOf(p) <= 0;
   const sold = soldMap[p.id] || 0;
   return `<article class="product-card" onclick="location.hash='#/product/${p.id}'">
     ${thumbHtml(p)}
@@ -1006,7 +1139,7 @@ $('#shop-reset').addEventListener('click', () => {
 
 /* ---------------- صفحه اختصاصی محصول ---------------- */
 function renderProductPage(p) {
-  const out = p.quantity <= 0;
+  const out = stockOf(p) <= 0;
   const seller = state.sellers.find((s) => s.id === p.sellerId);
   const sold = soldMap[p.id] || 0;
   const gallery = p.image
@@ -1061,11 +1194,11 @@ function renderProductPage(p) {
 /* ---------------- سبد خرید ---------------- */
 window.addToCart = (id, qty = 1) => {
   const p = productById(id);
-  if (!p || p.quantity <= 0) return toast('این محصول موجود نیست', 'error');
+  if (!p || stockOf(p) <= 0) return toast('این محصول موجود نیست', 'error');
   qty = Math.max(1, Math.floor(Number(qty) || 1));
   const line = cart.find((c) => c.productId === id);
   const current = line ? line.quantity : 0;
-  if (current + qty > p.quantity) return toast('بیشتر از موجودی انبار نمی‌توان سفارش داد', 'error');
+  if (current + qty > stockOf(p)) return toast('بیشتر از موجودی انبار نمی‌توان سفارش داد', 'error');
   if (line) line.quantity += qty;
   else cart.push({ productId: id, quantity: qty });
   renderCart();
@@ -1078,7 +1211,7 @@ window.changeCartQty = (id, delta) => {
   const p = productById(id);
   const next = line.quantity + delta;
   if (next <= 0) return removeCartLine(id);
-  if (next > p.quantity) return toast('بیشتر از موجودی انبار', 'error');
+  if (next > stockOf(p)) return toast('بیشتر از موجودی انبار', 'error');
   line.quantity = next;
   renderCart();
 };
@@ -1166,7 +1299,7 @@ $('#checkout').addEventListener('click', () => {
 (async function init() {
   // آیکون‌های آمار و رتبه‌بندی
   $$('[data-ic]').forEach((el) => (el.innerHTML = ICONS[el.dataset.ic] || ''));
-  applyTheme(document.documentElement.dataset.theme || 'light');
+  applyTheme(document.documentElement.dataset.theme || 'dark');
   await refreshAuth();
   await loadState();
   route();

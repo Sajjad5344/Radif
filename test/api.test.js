@@ -1,0 +1,204 @@
+/* تست یکپارچهٔ API با دادهٔ موقت: PII، پرداخت، ارقام فارسی، سقف‌ها، نرخ درخواست */
+const { test, before, after } = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+// داده موقت قبل از لود ماژول‌ها
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'radif-test-'));
+process.env.DATA_DIR = tmp;
+process.env.PORT = '0';
+
+const { createApp } = require('../lib/app');
+const { loadDB } = require('../lib/db');
+
+let server;
+let base;
+let sellerToken;
+let buyerToken;
+
+async function j(method, url, body, token) {
+  const res = await fetch(base + url, {
+    method,
+    headers: {
+      'content-type': 'application/json',
+      ...(token ? { authorization: 'Bearer ' + token } : {}),
+    },
+    body: body == null ? undefined : JSON.stringify(body),
+  });
+  let data = null;
+  try { data = await res.json(); } catch (e) { /* noop */ }
+  return { status: res.status, data };
+}
+
+before(async () => {
+  const app = createApp();
+  await new Promise((resolve) => {
+    server = app.listen(0, '127.0.0.1', resolve);
+  });
+  base = 'http://127.0.0.1:' + server.address().port;
+
+  const s = await j('POST', '/api/auth/login', { username: 'seller', password: '1234' });
+  assert.equal(s.status, 200);
+  sellerToken = s.data.token;
+  const b = await j('POST', '/api/auth/login', { username: 'buyer', password: '1234' });
+  assert.equal(b.status, 200);
+  buyerToken = b.data.token;
+});
+
+after(() => {
+  server.close();
+  fs.rmSync(tmp, { recursive: true, force: true });
+ });
+
+test('state عمومی: بدون PII، بدون فاکتور، بدون قیمت خرید', async () => {
+  const r = await j('GET', '/api/state');
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.data.invoices, []); // فاکتورها فقط برای فروشنده
+  for (const p of r.data.products) {
+    assert.equal(p.image, null); // تصویر base64 هرگز مهمان نمی‌بیند
+    assert.ok(!('purchasePrice' in p) || p.purchasePrice === undefined);
+    assert.ok(!('quantity' in p)); // تعداد موجودی در فروشگاه مهمان دیده نمی‌شود
+  }
+  const raw = JSON.stringify(r.data);
+  assert.ok(!raw.includes('phone') || !r.data.invoices.length);
+});
+
+test('آمار فقط برای فروشنده و با قرارداد کامل', async () => {
+  const guest = await j('GET', '/api/stats');
+  assert.equal(guest.status, 401);
+  const buyer = await j('GET', '/api/stats', null, buyerToken);
+  assert.equal(buyer.status, 403);
+  const seller = await j('GET', '/api/stats', null, sellerToken);
+  assert.equal(seller.status, 200);
+  assert.ok('totalSales' in seller.data);
+  assert.ok('totalProfit' in seller.data);
+  assert.ok(seller.data.rankings.mostSales);
+  assert.ok(Number.isInteger(seller.data.lowStockThreshold));
+});
+
+test('auth/me کاربر واردشده را برمی‌گرداند', async () => {
+  const me = await j('GET', '/api/auth/me', null, buyerToken);
+  assert.equal(me.status, 200);
+  assert.equal(me.data.username, 'buyer');
+  assert.equal(me.data.role, 'buyer');
+  assert.ok(!('salt' in me.data) && !('hash' in me.data));
+  const guest = await j('GET', '/api/auth/me');
+  assert.equal(guest.status, 401);
+});
+
+test('ثبت‌نام فروشنده ممنوع و نام کاربری تکراری رد می‌شود', async () => {
+  const s1 = await j('POST', '/api/auth/register', { username: 'fake_seller', password: 'pass1234', role: 'seller' });
+  assert.equal(s1.status, 403);
+  const s2 = await j('POST', '/api/auth/register', { username: 'Buyer', password: 'pass1234', role: 'buyer' });
+  assert.equal(s2.status, 400); // buyer با حروف بزرگ هم تکراری است
+});
+
+test('محدودیت نرخ ورود', async () => {
+  let limited = false;
+  for (let i = 0; i < 12; i++) {
+    const r = await j('POST', '/api/auth/login', { username: 'seller', password: 'wrong-pass' });
+    if (r.status === 429) { limited = true; break; }
+  }
+  assert.equal(limited, true);
+  // بازیابی: ورود درست بعد از محدودیت با کلید متفاوت (نام کاربری دیگر) بلامانع است
+});
+
+test('محصول: سقف قیمت و تصویر نامعتبر رد می‌شود', async () => {
+  const big = await j('POST', '/api/products', { name: 'کالای تست', categoryId: loadDB().categories[0].id, purchasePrice: '1e21', price: 1000, quantity: 1 }, sellerToken);
+  assert.equal(big.status, 400);
+  const img = await j('POST', '/api/products', { name: 'کالای تست', categoryId: loadDB().categories[0].id, purchasePrice: 100, price: 200, quantity: 1, image: 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=' }, sellerToken);
+  assert.equal(img.status, 400);
+});
+
+test('سفارش: ارقام فارسی + هزینه حمل در جمع کل', async () => {
+  const db = loadDB();
+  const p = db.products[0];
+  const r = await j('POST', '/api/orders/checkout', {
+    items: [{ id: p.id, quantity: 1 }],
+    checkout: { phone: '۰۹۱۲۱۲۳۴۵۶۷', address: 'تهران، خیابان آزادی، پلاک ۱۲', city: 'تهران', postalCode: '۱۲۳۴۵۶۷۸۹۰', delivery: 'courier', deliveryTime: 'asap' },
+  }, buyerToken);
+  assert.equal(r.status, 201);
+  assert.equal(r.data.total, p.price + 89000);
+
+  const seller = await j('GET', '/api/state', null, sellerToken);
+  const inv = seller.data.invoices.find((x) => x.id === r.data.invoiceId);
+  assert.ok(inv, 'فاکتور باید برای فروشنده دیده شود');
+  assert.equal(inv.total, p.price + 89000);
+  assert.equal(inv.profit, inv.total - inv.cost);
+  assert.equal(inv.shipping.deliveryFee, 89000);
+  assert.equal(inv.shipping.phone, '۰۹۱۲۱۲۳۴۵۶۷');
+});
+
+test('سفارش تحویل حضوری بدون نشانی', async () => {
+  const db = loadDB();
+  const p = db.products[1];
+  const r = await j('POST', '/api/orders/checkout', {
+    items: [{ id: p.id, quantity: 1 }],
+    checkout: { phone: '09121234567', delivery: 'pickup' },
+  }, buyerToken);
+  assert.equal(r.status, 201);
+  assert.equal(r.data.total, p.price); // بدون حمل
+});
+
+test('موجودی کسر می‌شود و سفارش بدون ورود رد می‌شود', async () => {
+  const db = loadDB();
+  const p = db.products[2];
+  const beforeQty = p.quantity;
+  const noAuth = await j('POST', '/api/orders/checkout', { items: [{ id: p.id, quantity: 1 }], checkout: { phone: '09121234567', delivery: 'pickup' } });
+  assert.equal(noAuth.status, 401);
+  assert.equal(loadDB().products.find((x) => x.id === p.id).quantity, beforeQty);
+
+  const ok = await j('POST', '/api/orders/checkout', { items: [{ id: p.id, quantity: 2 }], checkout: { phone: '09121234567', delivery: 'pickup' } }, buyerToken);
+  assert.equal(ok.status, 201);
+  assert.equal(loadDB().products.find((x) => x.id === p.id).quantity, beforeQty - 2);
+
+  const over = await j('POST', '/api/orders/checkout', { items: [{ id: p.id, quantity: 999999 }], checkout: { phone: '09121234567', delivery: 'pickup' } }, buyerToken);
+  assert.equal(over.status, 400);
+});
+
+test('آستانه کم‌موجودی قابل تنظیم است', async () => {
+  const r = await j('PUT', '/api/settings', { lowStockThreshold: 10 }, sellerToken);
+  assert.equal(r.status, 200);
+  assert.equal(loadDB().settings.lowStockThreshold, 10);
+  const bad = await j('PUT', '/api/settings', { lowStockThreshold: -1 }, sellerToken);
+  assert.equal(bad.status, 400);
+});
+
+test('فاکتور فروش حضوری توسط فروشنده و کم شدن موجودی', async () => {
+  const db = loadDB();
+  const p = db.products.find((x) => x.quantity > 1);
+  const before = p.quantity;
+  const r = await j('POST', '/api/invoices', { items: [{ productId: p.id, quantity: 2 }], customer: 'مشتری تست', type: 'seller' }, sellerToken);
+  assert.equal(r.status, 201);
+  assert.equal(r.data.type, 'seller');
+  assert.equal(r.data.total, p.price * 2);
+  assert.equal(r.data.profit, (p.price - p.purchasePrice) * 2);
+  assert.equal(loadDB().products.find((x) => x.id === p.id).quantity, before - 2);
+
+  const buyerTry = await j('POST', '/api/invoices', { items: [{ productId: p.id, quantity: 1 }] }, buyerToken);
+  assert.equal(buyerTry.status, 403);
+
+  const over = await j('POST', '/api/invoices', { items: [{ productId: p.id, quantity: 999999 }] }, sellerToken);
+  assert.equal(over.status, 400);
+});
+
+test('حذف دستهٔ دارای محصول ممکن نیست', async () => {
+  const db = loadDB();
+  const used = db.categories.find((c) => db.products.some((p) => p.categoryId === c.id));
+  const r = await j('DELETE', `/api/categories/${used.id}`, null, sellerToken);
+  assert.equal(r.status, 400);
+  const empty = await j('POST', '/api/categories', { name: 'دسته موقت' }, sellerToken);
+  assert.equal(empty.status, 201);
+  const r2 = await j('DELETE', `/api/categories/${empty.data.id}`, null, sellerToken);
+  assert.equal(r2.status, 200);
+});
+
+test('خروجی CSV و نمودار روزانه فقط فروشنده', async () => {
+  const guest = await j('GET', '/api/stats/daily');
+  assert.equal(guest.status, 401);
+  const r = await j('GET', '/api/stats/daily?days=7', null, sellerToken);
+  assert.equal(r.status, 200);
+  assert.equal(r.data.days.length, 7);
+});

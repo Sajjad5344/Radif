@@ -4,9 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ردیف | فروشگاه و مدیریت فروش</title>
-  <script>document.documentElement.dataset.theme = localStorage.getItem('radif_theme') || 'light';</script>
-  <link rel="stylesheet" href="/f/noto/index.css" />
-  <link rel="stylesheet" href="/f/playfair/index.css" />
+  <script>document.documentElement.dataset.theme = localStorage.getItem('radif_theme') || 'dark';</script>
+  <link rel="stylesheet" href="/fonts/index.css" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -31,7 +30,7 @@
     <div class="top-actions">
       <button class="theme-switch" id="theme-toggle" title="تغییر حالت روشن/تاریک">
         <span class="ts-track"><span class="ts-knob" id="ts-knob"></span></span>
-        <span class="ts-label" id="ts-label">حالت روشن</span>
+        <span class="ts-label" id="ts-label">حالت تاریک</span>
       </button>
       <div id="auth-box">
         <button class="btn" id="auth-open">
@@ -121,8 +120,9 @@
       <h2>تصفیه حساب</h2>
     </div>
 
+    <form id="checkout-form" novalidate>
     <div class="checkout-layout" id="checkout-main">
-      <form id="checkout-form" class="checkout-form" novalidate>
+      <div class="checkout-form">
         <section class="co-section">
           <h3><span class="co-step">۱</span> اطلاعات گیرنده</h3>
           <div class="two-col">
@@ -185,49 +185,10 @@
         </section>
 
         <section class="co-section">
-          <h3><span class="co-step">۴</span> روش پرداخت</h3>
-          <div class="deliver-opts">
-            <label class="deliver-opt">
-              <input type="radio" name="payment" value="online" checked />
-              <span class="do-body">
-                <b>پرداخت اینترنتی با کارت</b>
-                <small>کارت شتابی · پرداخت امن</small>
-              </span>
-            </label>
-            <label class="deliver-opt">
-              <input type="radio" name="payment" value="cash" />
-              <span class="do-body">
-                <b>پرداخت در محل تحویل</b>
-                <small>نقد یا کارت هنگام تحویل</small>
-              </span>
-            </label>
-          </div>
-          <div id="card-fields" class="card-fields">
-            <div class="two-col">
-              <label>شماره کارت *
-                <input type="text" id="co-card" inputmode="numeric" maxlength="19" placeholder="۶۰۳۷ ۹۹۰۰ ۱۲۳۴ ۵۶۷۸" dir="ltr" />
-              </label>
-              <label>نام دارنده کارت
-                <input type="text" id="co-cardname" placeholder="به نام" />
-              </label>
-            </div>
-            <div class="three-col">
-              <label>ماه انقضا *
-                <input type="text" id="co-exp-m" inputmode="numeric" maxlength="2" placeholder="۰۷" dir="ltr" />
-              </label>
-              <label>سال انقضا *
-                <input type="text" id="co-exp-y" inputmode="numeric" maxlength="2" placeholder="۰۶" dir="ltr" />
-              </label>
-              <label>CVV2 *
-                <input type="password" id="co-cvv" inputmode="numeric" maxlength="4" placeholder="۱۲۳" dir="ltr" />
-              </label>
-            </div>
-            <p class="secure-note">
-              شماره کارت فقط برای اعتبارسنجی همین پرداخت استفاده می‌شود و <b>هرگز ذخیره نمی‌شود</b>؛ تنها ۴ رقم آخر نگه داشته می‌شود.
-            </p>
-          </div>
+          <h3><span class="co-step">۴</span> پرداخت</h3>
+          <p class="pay-note">پرداخت <b>در محل تحویل</b> انجام می‌شود؛ چک کارت یا نقد هنگام تحویل کالا. (درگاه پرداخت اینترنتی در نسخه‌های بعدی با درگاه شاپرک اضافه می‌شود.)</p>
         </section>
-      </form>
+      </div>
 
       <aside class="co-summary">
         <h3>خلاصهٔ سفارش</h3>
@@ -237,10 +198,11 @@
           <div><span>هزینهٔ ارسال</span><b id="co-fee">۰ تومان</b></div>
           <div class="co-grand"><span>مبلغ قابل پرداخت</span><b id="co-grand">۰ تومان</b></div>
         </div>
-        <button class="btn primary full big" id="co-submit" type="button">ثبت نهایی سفارش</button>
+        <button class="btn primary full big" id="co-submit" type="submit">ثبت نهایی سفارش</button>
         <p class="co-hint">با ثبت سفارش، موجودی کالاها به‌صورت خودکار کم می‌شود.</p>
       </aside>
     </div>
+    </form>
 
     <div id="checkout-success" class="checkout-success" hidden>
       <div class="success-mark">
@@ -268,6 +230,7 @@
         <h2>مدیریت اجناس</h2>
         <div class="head-actions">
           <input type="search" id="prod-search" placeholder="جستجو در محصولات…" />
+          <button class="btn ghost" id="export-products">خروجی CSV</button>
           <button class="btn primary" id="btn-add-product">
             <svg class="btn-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
             افزودن محصول
@@ -351,14 +314,27 @@
             <option value="seller">فروش حضوری</option>
             <option value="buyer">سفارش آنلاین</option>
           </select>
+          <button class="btn ghost" id="export-invoices">خروجی CSV</button>
         </div>
       </div>
       <div id="invoices-list" class="invoice-list"></div>
     </section>
 
     <section class="page" id="page-stats">
-      <div class="page-head"><h2>آمار فروش و رتبه‌بندی محصولات</h2></div>
+      <div class="page-head">
+        <h2>آمار فروش و رتبه‌بندی محصولات</h2>
+        <div class="head-actions threshold-box">
+          <label>آستانهٔ هشدار کم‌موجودی
+            <input type="number" id="threshold-input" min="0" max="10000" />
+          </label>
+          <button class="btn ghost" id="threshold-save">ثبت آستانه</button>
+        </div>
+      </div>
       <div class="stat-grid" id="stat-cards"></div>
+      <div class="card chart-card">
+        <h3>نمودار فروش روزانه (۱۴ روز اخیر)</h3>
+        <div id="daily-chart" class="daily-chart"></div>
+      </div>
       <div class="rank-grid">
         <div class="card rank-card">
           <h3><span class="rank-ic" data-ic="trophy"></span> بیشترین فروش (بر اساس تعداد)</h3>
@@ -446,7 +422,7 @@
     <div class="cart-foot">
       <div class="cart-total">مبلغ کالاها: <b id="cart-total">۰ تومان</b></div>
       <button class="btn primary full big" id="checkout">ادامه و تصفیه حساب</button>
-      <p class="co-hint">در صفحهٔ تصفیه حساب، نشانی، کد پستی، روش تحویل و پرداخت را تکمیل کنید.</p>
+      <p class="co-hint">در صفحهٔ تصفیه حساب، نشانی، کد پستی و روش تحویل را تکمیل کنید.</p>
     </div>
   </aside>
 
@@ -487,6 +463,7 @@
         <label>تعداد موجودی *
           <input type="number" id="p-qty" min="0" required />
         </label>
+        <div class="price-warn" id="price-warn" hidden></div>
         <div class="modal-foot">
           <button type="button" class="btn ghost" id="modal-cancel">انصراف</button>
           <button type="submit" class="btn primary">ذخیره</button>
@@ -521,6 +498,8 @@
       </div>
     </div>
   </div>
+
+  <div id="print-area"></div>
 
   <div id="toast" class="toast" hidden></div>
 
