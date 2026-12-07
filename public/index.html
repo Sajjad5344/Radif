@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>رادیف | مدیریت فروشگاه</title>
+  <title>ردیف | فروشگاه و مدیریت فروش</title>
+  <script>document.documentElement.dataset.theme = localStorage.getItem('radif_theme') || 'dark';</script>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -11,16 +12,67 @@
     <div class="brand">
       <span class="logo">ر</span>
       <div>
-        <h1>رادیف</h1>
-        <small>مدیریت فروشگاه</small>
+        <h1>ردیف</h1>
+        <small>فروشگاه آنلاین</small>
       </div>
     </div>
     <nav class="main-nav">
-      <button class="nav-btn active" data-view="seller">پنل فروشنده</button>
-      <button class="nav-btn" data-view="buyer">فروشگاه آنلاین</button>
+      <button class="nav-btn active" data-nav="shop">فروشگاه</button>
+      <button class="nav-btn" data-nav="seller" id="nav-seller" hidden>پنل فروشنده</button>
     </nav>
-    <div class="top-stat" id="top-stat"></div>
+    <div class="top-actions">
+      <button class="icon-btn theme-toggle" id="theme-toggle" title="تغییر تم">☀️</button>
+      <div id="auth-box">
+        <button class="btn gold" id="auth-open">ورود / ساخت اکانت</button>
+      </div>
+      <div id="user-box" hidden>
+        <span class="user-chip" id="user-chip"></span>
+        <button class="btn ghost small" id="logout-btn">خروج</button>
+      </div>
+    </div>
   </header>
+
+  <!-- ================= فروشگاه آنلاین (صفحه پیش‌فرض) ================= -->
+  <main id="view-shop" class="view active">
+    <div class="shop-toolbar">
+      <input type="search" id="shop-search" placeholder="جستجوی محصول…" />
+      <select id="shop-sort">
+        <option value="new">جدیدترین</option>
+        <option value="sales">پرفروش‌ترین</option>
+        <option value="cheap">ارزان‌ترین</option>
+        <option value="expensive">گران‌ترین</option>
+        <option value="name">نام (الفبا)</option>
+      </select>
+      <label class="check"><input type="checkbox" id="shop-instock" /> فقط موجود</label>
+      <button class="btn ghost" id="shop-reset">پاک کردن فیلترها</button>
+    </div>
+
+    <div class="shop-layout">
+      <aside class="filters">
+        <h3>دسته‌بندی‌ها</h3>
+        <div id="shop-cats" class="cat-filter"></div>
+        <h3>محدوده قیمت (تومان)</h3>
+        <div class="price-range">
+          <input type="number" id="price-min" placeholder="از" min="0" />
+          <input type="number" id="price-max" placeholder="تا" min="0" />
+        </div>
+        <button class="btn gold full" id="price-apply">اعمال فیلتر قیمت</button>
+        <div class="filter-summary" id="filter-summary"></div>
+      </aside>
+
+      <section class="shop-main">
+        <div class="results-head"><span id="results-count"></span></div>
+        <div class="product-grid" id="shop-grid"></div>
+        <div class="empty" id="shop-empty" hidden>محصولی با این مشخصات پیدا نشد.</div>
+      </section>
+    </div>
+  </main>
+
+  <!-- ================= صفحه اختصاصی محصول ================= -->
+  <main id="view-product" class="view">
+    <button class="btn ghost back-btn" id="back-shop">→ بازگشت به فروشگاه</button>
+    <div class="product-page" id="product-page"></div>
+  </main>
 
   <!-- ================= پنل فروشنده ================= -->
   <main id="view-seller" class="view">
@@ -38,7 +90,7 @@
         <h2>مدیریت اجناس</h2>
         <div class="head-actions">
           <input type="search" id="prod-search" placeholder="جستجو در محصولات…" />
-          <button class="btn primary" id="btn-add-product">+ ثبت جنس جدید</button>
+          <button class="btn gold" id="btn-add-product">+ افزودن محصول</button>
         </div>
       </div>
       <div class="table-wrap">
@@ -66,7 +118,7 @@
       </div>
       <form class="inline-form" id="cat-form">
         <input type="text" id="cat-name" placeholder="نام دسته‌بندی جدید…" required />
-        <button class="btn primary" type="submit">افزودن دسته</button>
+        <button class="btn gold" type="submit">افزودن دسته</button>
       </form>
       <div class="chip-list" id="cat-list"></div>
     </section>
@@ -84,7 +136,7 @@
             <label>تعداد
               <input type="number" id="inv-qty" min="1" value="1" />
             </label>
-            <button class="btn primary" type="submit">افزودن به فاکتور</button>
+            <button class="btn gold" type="submit">افزودن به فاکتور</button>
           </form>
           <label class="block-label">نام مشتری
             <input type="text" id="inv-customer" placeholder="مشتری حضوری" />
@@ -152,48 +204,8 @@
     </section>
   </main>
 
-  <!-- ================= فروشگاه آنلاین ================= -->
-  <main id="view-buyer" class="view">
-    <div class="shop-toolbar">
-      <input type="search" id="shop-search" placeholder="جستجوی محصول…" />
-      <select id="shop-sort">
-        <option value="new">جدیدترین</option>
-        <option value="sales">پرفروش‌ترین</option>
-        <option value="cheap">ارزان‌ترین</option>
-        <option value="expensive">گران‌ترین</option>
-        <option value="name">نام (الفبا)</option>
-      </select>
-      <label class="check"><input type="checkbox" id="shop-instock" /> فقط موجود</label>
-      <button class="btn ghost" id="shop-reset">پاک کردن فیلترها</button>
-    </div>
-
-    <div class="shop-layout">
-      <aside class="filters">
-        <h3>دسته‌بندی‌ها</h3>
-        <div id="shop-cats" class="cat-filter"></div>
-        <h3>محدوده قیمت (تومان)</h3>
-        <div class="price-range">
-          <input type="number" id="price-min" placeholder="از" min="0" />
-          <input type="number" id="price-max" placeholder="تا" min="0" />
-        </div>
-        <button class="btn primary full" id="price-apply">اعمال فیلتر قیمت</button>
-        <div class="filter-summary" id="filter-summary"></div>
-      </aside>
-
-      <section class="shop-main">
-        <div class="results-head">
-          <span id="results-count"></span>
-        </div>
-        <div class="product-grid" id="shop-grid"></div>
-        <div class="empty" id="shop-empty" hidden>محصولی با این مشخصات پیدا نشد.</div>
-      </section>
-    </div>
-  </main>
-
   <!-- سبد خرید -->
-  <button class="cart-fab" id="cart-fab">
-    🛒 <span id="cart-badge">۰</span>
-  </button>
+  <button class="cart-fab" id="cart-fab">🛒 <span id="cart-badge">۰</span></button>
 
   <div class="drawer-backdrop" id="drawer-backdrop" hidden></div>
   <aside class="cart-drawer" id="cart-drawer" hidden>
@@ -215,7 +227,7 @@
   <div class="modal-backdrop" id="modal-backdrop" hidden>
     <div class="modal">
       <div class="modal-head">
-        <h2 id="modal-title">ثبت جنس جدید</h2>
+        <h2 id="modal-title">افزودن محصول</h2>
         <button class="icon-btn" id="modal-close">✕</button>
       </div>
       <form id="product-form" class="stack-form">
@@ -228,6 +240,12 @@
         </label>
         <label>توضیحات
           <textarea id="p-desc" rows="2"></textarea>
+        </label>
+        <label>تصویر محصول
+          <span class="img-upload">
+            <input type="file" id="p-image" accept="image/*" />
+            <img id="p-image-preview" alt="" hidden />
+          </span>
         </label>
         <div class="two-col">
           <label>قیمت خرید (تومان) *
@@ -242,9 +260,41 @@
         </label>
         <div class="modal-foot">
           <button type="button" class="btn ghost" id="modal-cancel">انصراف</button>
-          <button type="submit" class="btn primary">ذخیره</button>
+          <button type="submit" class="btn gold">ذخیره</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- مودال ورود / ساخت اکانت -->
+  <div class="modal-backdrop" id="auth-backdrop" hidden>
+    <div class="modal auth-modal">
+      <div class="modal-head">
+        <h2 id="auth-title">ورود به حساب</h2>
+        <button class="icon-btn" id="auth-close">✕</button>
+      </div>
+      <div class="auth-tabs">
+        <button class="auth-tab active" data-auth="login">ورود</button>
+        <button class="auth-tab" data-auth="register">ساخت اکانت</button>
+      </div>
+      <form id="auth-form" class="stack-form">
+        <label>نام کاربری
+          <input type="text" id="a-username" autocomplete="username" required />
+        </label>
+        <label>رمز عبور
+          <input type="password" id="a-password" autocomplete="current-password" required />
+        </label>
+        <label id="a-role-wrap" hidden>نوع اکانت
+          <select id="a-role">
+            <option value="buyer">خریدار</option>
+            <option value="seller">فروشنده</option>
+          </select>
+        </label>
+        <button class="btn gold full" type="submit" id="auth-submit">ورود</button>
+      </form>
+      <div class="auth-hint">
+        اکانت‌های نمونه: <code>seller / 1234</code> (فروشنده) و <code>buyer / 1234</code> (خریدار)
+      </div>
     </div>
   </div>
 

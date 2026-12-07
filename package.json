@@ -8,6 +8,7 @@
     "start": "node server.js"
   },
   "dependencies": {
+    "@fontsource/vazirmatn": "^5.3.1",
     "express": "^4.21.2"
   }
 }

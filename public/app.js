@@ -1,9 +1,14 @@
-/* رادیف — اسکریپت اصلی سایت مدیریت فروشگاه */
+/* ردیف — اسکریپت اصلی سایت فروشگاه */
 
-const state = { categories: [], products: [], invoices: [] };
-const cart = []; // {productId, quantity}
-let draftInvoice = []; // {productId, quantity}
-const soldMap = {}; // productId -> qty sold
+const state = { categories: [], products: [], invoices: [], sellers: [] };
+const cart = [];
+let draftInvoice = [];
+const soldMap = {};
+
+let token = localStorage.getItem('radif_token') || '';
+let currentUser = null;
+let pendingImage; // undefined = تغییر نکرده، '' = حذف، dataURL = تصویر جدید
+let afterAuth = null;
 
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];
@@ -11,13 +16,12 @@ const $$ = (sel) => [...document.querySelectorAll(sel)];
 const fmt = (n) => Number(n || 0).toLocaleString('fa-IR');
 const money = (n) => `${fmt(n)} تومان`;
 
-function catName(id) {
-  const c = state.categories.find((x) => x.id === id);
-  return c ? c.name : 'بدون دسته';
-}
+const catName = (id) => (state.categories.find((x) => x.id === id) || {}).name || 'بدون دسته';
+const productById = (id) => state.products.find((p) => p.id === id);
+const isSeller = () => currentUser && currentUser.role === 'seller';
 
-function productById(id) {
-  return state.products.find((p) => p.id === id);
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
 function toast(msg, kind = 'success') {
@@ -26,17 +30,29 @@ function toast(msg, kind = 'success') {
   el.className = `toast ${kind}`;
   el.hidden = false;
   clearTimeout(el._t);
-  el._t = setTimeout(() => (el.hidden = true), 2600);
+  el._t = setTimeout(() => (el.hidden = true), 2800);
 }
 
 async function api(url, method = 'GET', body) {
   const res = await fetch(url, {
     method,
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    headers: {
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || 'خطایی رخ داد');
+  if (!res.ok) {
+    if (res.status === 401 && token && url !== '/api/auth/me') {
+      // توکن منقضی شده
+      token = '';
+      localStorage.removeItem('radif_token');
+      currentUser = null;
+      renderAuthUI();
+    }
+    throw new Error(data.error || 'خطایی رخ داد');
+  }
   return data;
 }
 
@@ -46,6 +62,7 @@ async function loadState() {
   state.categories = data.categories;
   state.products = data.products;
   state.invoices = data.invoices;
+  state.sellers = data.sellers || [];
 
   for (const k of Object.keys(soldMap)) delete soldMap[k];
   for (const inv of state.invoices) {
@@ -54,8 +71,22 @@ async function loadState() {
   renderAll();
 }
 
+async function refreshAuth() {
+  if (!token) {
+    currentUser = null;
+    return;
+  }
+  try {
+    currentUser = await api('/api/auth/me');
+  } catch (e) {
+    currentUser = null;
+    token = '';
+    localStorage.removeItem('radif_token');
+  }
+}
+
 function renderAll() {
-  renderTopStat();
+  renderAuthUI();
   renderProductTable();
   renderCategories();
   renderInvoiceProductSelect();
@@ -67,22 +98,82 @@ function renderAll() {
   renderCart();
 }
 
-function renderTopStat() {
-  const total = state.invoices.reduce((s, i) => s + i.total, 0);
-  $('#top-stat').innerHTML = `مجموع فروش: <b>${money(total)}</b> · تعداد فاکتور: <b>${fmt(state.invoices.length)}</b>`;
+/* ---------------- تم (دارک پیش‌فرض) ---------------- */
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  localStorage.setItem('radif_theme', theme);
+  $('#theme-toggle').textContent = theme === 'dark' ? '☀️' : '🌙';
+}
+$('#theme-toggle').addEventListener('click', () => {
+  applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+});
+
+/* ---------------- مسیریابی و نمایش بخش‌ها ---------------- */
+function setNavActive(name) {
+  $$('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.nav === name));
 }
 
-/* ---------------- ناوبری ---------------- */
+function showShop() {
+  $$('.view').forEach((v) => v.classList.remove('active'));
+  $('#view-shop').classList.add('active');
+  document.body.classList.add('shop-mode');
+  setNavActive('shop');
+}
+
+function showProductPage(id) {
+  const p = productById(id);
+  if (!p) {
+    location.hash = '#/';
+    return;
+  }
+  $$('.view').forEach((v) => v.classList.remove('active'));
+  $('#view-product').classList.add('active');
+  document.body.classList.add('shop-mode');
+  setNavActive('');
+  renderProductPage(p);
+  window.scrollTo({ top: 0 });
+}
+
+function navigateSeller() {
+  if (!currentUser) {
+    toast('برای ورود به پنل فروشنده ابتدا وارد حساب شوید', 'error');
+    openAuth('login', navigateSeller);
+    return;
+  }
+  if (!isSeller()) {
+    toast('این اکانت فروشنده نیست — اکانت فروشنده لازم است', 'error');
+    return;
+  }
+  location.hash = '#/seller';
+}
+
+function route() {
+  const h = location.hash || '#/';
+  if (h.startsWith('#/product/')) return showProductPage(h.slice('#/product/'.length));
+  if (h === '#/seller') {
+    if (!currentUser || !isSeller()) {
+      location.hash = '#/';
+      navigateSeller();
+      return;
+    }
+    $$('.view').forEach((v) => v.classList.remove('active'));
+    $('#view-seller').classList.add('active');
+    document.body.classList.remove('shop-mode');
+    setNavActive('seller');
+    renderStats();
+    return;
+  }
+  showShop();
+}
+window.addEventListener('hashchange', route);
+
 $$('.nav-btn').forEach((b) =>
   b.addEventListener('click', () => {
-    $$('.nav-btn').forEach((x) => x.classList.remove('active'));
-    b.classList.add('active');
-    const view = b.dataset.view;
-    $('#view-seller').classList.toggle('active', view === 'seller');
-    $('#view-buyer').classList.toggle('active', view === 'buyer');
-    document.body.classList.toggle('buyer-mode', view === 'buyer');
+    if (b.dataset.nav === 'seller') navigateSeller();
+    else location.hash = '#/';
   })
 );
+$('#back-shop').addEventListener('click', () => (location.hash = '#/'));
 
 $$('.sub-btn').forEach((b) =>
   b.addEventListener('click', () => {
@@ -93,6 +184,84 @@ $$('.sub-btn').forEach((b) =>
     if (b.dataset.page === 'stats') renderStats();
   })
 );
+
+/* ---------------- حساب کاربری ---------------- */
+function renderAuthUI() {
+  $('#nav-seller').hidden = !isSeller();
+  $('#auth-box').hidden = !!currentUser;
+  $('#user-box').hidden = !currentUser;
+  if (currentUser) {
+    const label = currentUser.role === 'seller' ? 'فروشنده' : 'خریدار';
+    $('#user-chip').textContent = `${currentUser.username} · ${label}`;
+  }
+}
+
+function openAuth(mode = 'login', after = null) {
+  afterAuth = after;
+  setAuthMode(mode);
+  $('#auth-backdrop').hidden = false;
+  $('#a-username').focus();
+}
+function closeAuth() {
+  $('#auth-backdrop').hidden = true;
+  afterAuth = null;
+}
+function setAuthMode(mode) {
+  $$('.auth-tab').forEach((t) => t.classList.toggle('active', t.dataset.auth === mode));
+  $('#auth-title').textContent = mode === 'login' ? 'ورود به حساب' : 'ساخت اکانت جدید';
+  $('#auth-submit').textContent = mode === 'login' ? 'ورود' : 'ساخت اکانت';
+  $('#a-role-wrap').hidden = mode !== 'register';
+  $('#auth-form').dataset.mode = mode;
+}
+
+$('#auth-open').addEventListener('click', () => openAuth('login'));
+$('#auth-close').addEventListener('click', closeAuth);
+$('#auth-backdrop').addEventListener('click', (e) => {
+  if (e.target === $('#auth-backdrop')) closeAuth();
+});
+$$('.auth-tab').forEach((t) => t.addEventListener('click', () => setAuthMode(t.dataset.auth)));
+
+$('#auth-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const mode = e.target.dataset.mode || 'login';
+  const username = $('#a-username').value;
+  const password = $('#a-password').value;
+  try {
+    const res =
+      mode === 'login'
+        ? await api('/api/auth/login', 'POST', { username, password })
+        : await api('/api/auth/register', 'POST', {
+            username,
+            password,
+            role: $('#a-role').value,
+          });
+    token = res.token;
+    localStorage.setItem('radif_token', token);
+    currentUser = res.user;
+    $('#a-password').value = '';
+    const after = afterAuth;
+    $('#auth-backdrop').hidden = true;
+    afterAuth = null;
+    renderAuthUI();
+    toast(`خوش آمدید ${res.user.username} — اکانت ${res.user.role === 'seller' ? 'فروشنده' : 'خریدار'}`);
+    if (after) after();
+    else if (!isSeller()) location.hash = '#/';
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+});
+
+$('#logout-btn').addEventListener('click', async () => {
+  try {
+    await api('/api/auth/logout', 'POST', {});
+  } catch (e) {}
+  token = '';
+  currentUser = null;
+  localStorage.removeItem('radif_token');
+  renderAuthUI();
+  toast('خارج شدید');
+  if ((location.hash || '') === '#/seller') location.hash = '#/';
+});
 
 /* ---------------- محصولات (فروشنده) ---------------- */
 function renderProductTable() {
@@ -107,8 +276,9 @@ function renderProductTable() {
           : p.quantity <= 5
           ? `<span class="badge amber">${fmt(p.quantity)} (کم)</span>`
           : `<span class="badge green">${fmt(p.quantity)}</span>`;
+      const img = p.image ? `<img class="thumb" src="${p.image}" alt="" />` : '';
       return `<tr>
-        <td><b>${escapeHtml(p.name)}</b><div style="font-size:12px;color:var(--muted)">${escapeHtml(p.description || '')}</div></td>
+        <td><b>${img}${escapeHtml(p.name)}</b><div style="font-size:12px;color:var(--muted)">${escapeHtml(p.description || '')}</div></td>
         <td><span class="badge blue">${escapeHtml(catName(p.categoryId))}</span></td>
         <td>${money(p.purchasePrice)}</td>
         <td><b>${money(p.price)}</b></td>
@@ -126,15 +296,10 @@ function renderProductTable() {
     rows.join('') || `<tr><td colspan="7" style="text-align:center;color:var(--muted)">محصولی ثبت نشده است</td></tr>`;
 }
 
-function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
-
 $('#prod-search').addEventListener('input', renderProductTable);
 
-/* مودال محصول */
 function openProductModal(product) {
-  $('#modal-title').textContent = product ? 'ویرایش محصول' : 'ثبت جنس جدید';
+  $('#modal-title').textContent = product ? 'ویرایش محصول' : 'افزودن محصول';
   $('#p-id').value = product ? product.id : '';
   $('#p-name').value = product ? product.name : '';
   $('#p-desc').value = product ? product.description || '' : '';
@@ -145,12 +310,26 @@ function openProductModal(product) {
   $('#p-purchase').value = product ? product.purchasePrice : '';
   $('#p-price').value = product ? product.price : '';
   $('#p-qty').value = product ? product.quantity : '';
+  pendingImage = undefined;
+  updateImagePreview(product && product.image ? product.image : null);
+  $('#p-image').value = '';
   $('#modal-backdrop').hidden = false;
   $('#p-name').focus();
 }
 function closeProductModal() {
   $('#modal-backdrop').hidden = true;
 }
+function updateImagePreview(src) {
+  const img = $('#p-image-preview');
+  if (src) {
+    img.src = src;
+    img.hidden = false;
+  } else {
+    img.removeAttribute('src');
+    img.hidden = true;
+  }
+}
+
 $('#btn-add-product').addEventListener('click', () => openProductModal(null));
 $('#modal-close').addEventListener('click', closeProductModal);
 $('#modal-cancel').addEventListener('click', closeProductModal);
@@ -171,6 +350,47 @@ window.deleteProduct = async (id) => {
   }
 };
 
+/* آپلود تصویر با فشرده‌سازی سمت کلاینت */
+function compressImage(file) {
+  return new Promise((resolve, reject) => {
+    if (!file.type.startsWith('image/')) return reject(new Error('فایل انتخاب‌شده تصویر نیست'));
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('خواندن فایل ممکن نشد'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('تصویر قابل پردازش نیست'));
+      img.onload = () => {
+        const max = 900;
+        let w = img.width;
+        let h = img.height;
+        if (w > max || h > max) {
+          const scale = Math.min(max / w, max / h);
+          w = Math.round(w * scale);
+          h = Math.round(h * scale);
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', 0.82));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+$('#p-image').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    pendingImage = await compressImage(file);
+    updateImagePreview(pendingImage);
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+});
+
 $('#product-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const id = $('#p-id').value;
@@ -182,11 +402,16 @@ $('#product-form').addEventListener('submit', async (e) => {
     price: $('#p-price').value,
     quantity: $('#p-qty').value,
   };
+  if (id) {
+    if (pendingImage !== undefined) body.image = pendingImage;
+  } else {
+    body.image = pendingImage || null;
+  }
   try {
     if (id) await api(`/api/products/${id}`, 'PUT', body);
     else await api('/api/products', 'POST', body);
     closeProductModal();
-    toast(id ? 'محصول ویرایش شد' : 'جنس جدید ثبت شد');
+    toast(id ? 'محصول ویرایش شد' : 'محصول جدید اضافه شد');
     await loadState();
   } catch (err) {
     toast(err.message, 'error');
@@ -389,12 +614,12 @@ async function renderStats() {
     return rows
       .slice(0, 10)
       .map((r, i) => {
-        const last = type === 'profit' ? money(r.profit) : `${fmt(r.qty)} عدد`;
+        const first = type === 'profit' ? money(r.profit) : `${fmt(r.qty)} عدد`;
         return `<tr>
           <td class="rank-pos">${fmt(i + 1)}</td>
           <td>${escapeHtml(r.name)}</td>
-          <td>${last}</td>
-          <td style="color:var(--muted);font-size:12px">${money(type === 'profit' ? r.revenue : r.revenue)}</td>
+          <td>${first}</td>
+          <td style="color:var(--muted);font-size:12px">${money(r.revenue)}</td>
         </tr>`;
       })
       .join('');
@@ -419,10 +644,7 @@ function renderShopCats() {
   const all = [{ id: 'all', name: 'همه محصولات' }, ...state.categories];
   box.innerHTML = all
     .map((c) => {
-      const count =
-        c.id === 'all'
-          ? state.products.length
-          : state.products.filter((p) => p.categoryId === c.id).length;
+      const count = c.id === 'all' ? state.products.length : state.products.filter((p) => p.categoryId === c.id).length;
       return `<button class="cat-opt ${shop.category === c.id ? 'active' : ''}" data-cat="${c.id}">
         <span>${escapeHtml(c.name)}</span><span class="count">${fmt(count)}</span>
       </button>`;
@@ -439,7 +661,7 @@ function renderShopCats() {
 
 function filteredProducts() {
   const q = shop.q.trim().toLowerCase();
-  let list = state.products.filter((p) => {
+  const list = state.products.filter((p) => {
     if (q && !(p.name.toLowerCase().includes(q) || (p.description || '').toLowerCase().includes(q))) return false;
     if (shop.category !== 'all' && p.categoryId !== shop.category) return false;
     if (shop.min != null && p.price < shop.min) return false;
@@ -457,9 +679,35 @@ function filteredProducts() {
   return list.sort(sorters[shop.sort] || sorters.new);
 }
 
+function thumbHtml(p) {
+  if (p.image) return `<div class="p-thumb"><img src="${p.image}" alt="${escapeHtml(p.name)}" /></div>`;
+  return `<div class="p-thumb">${emojiFor(catName(p.categoryId))}</div>`;
+}
+
 function renderShop() {
   const list = filteredProducts();
-  const grid = $('#shop-grid');
+  $('#shop-grid').innerHTML = list
+    .map((p) => {
+      const out = p.quantity <= 0;
+      const sold = soldMap[p.id] || 0;
+      return `<article class="product-card" onclick="location.hash='#/product/${p.id}'">
+        ${thumbHtml(p)}
+        <div class="p-body">
+          <span class="p-cat">${escapeHtml(catName(p.categoryId))}</span>
+          <div class="p-name">${escapeHtml(p.name)}</div>
+          <div class="p-desc">${escapeHtml(p.description || '')}</div>
+          <div class="p-meta">
+            <span>${out ? '<span class="badge red">ناموجود</span>' : '<span class="badge green">موجود</span>'}</span>
+            <span>${sold > 0 ? `${fmt(sold)} فروش` : ''}</span>
+          </div>
+          <div class="p-price">${money(p.price)}</div>
+          <button class="btn gold full" ${out ? 'disabled' : ''} onclick="event.stopPropagation();addToCart('${p.id}')">
+            ${out ? 'ناموجود' : 'افزودن به سبد'}
+          </button>
+        </div>
+      </article>`;
+    })
+    .join('');
   $('#results-count').textContent = `${fmt(list.length)} محصول یافت شد`;
   $('#shop-empty').hidden = list.length > 0;
 
@@ -467,34 +715,11 @@ function renderShop() {
   if (shop.q) activeBits.push(`جستجو: «${shop.q}»`);
   if (shop.category !== 'all') activeBits.push(`دسته: ${catName(shop.category)}`);
   if (shop.min != null || shop.max != null)
-    activeBits.push(`قیمت: ${shop.min != null ? fmt(shop.min) : '۰'} تا ${shop.max != null ? fmt(shop.max) : '∞'}`);
+    activeBits.push(`قیمت: ${shop.min != null ? fmt(shop.min) : '۰'} تا ${shop.max != null ? fmt(shop.max) : '∞'} تومان`);
   if (shop.inStock) activeBits.push('فقط موجود');
   $('#filter-summary').innerHTML = activeBits.length
     ? 'فیلترهای فعال:<br>' + activeBits.map((b) => `• ${escapeHtml(b)}`).join('<br>')
     : 'فیلتری فعال نیست';
-
-  grid.innerHTML = list
-    .map((p) => {
-      const sold = soldMap[p.id] || 0;
-      const out = p.quantity <= 0;
-      return `<article class="product-card">
-        <div class="p-thumb">${emojiFor(catName(p.categoryId))}</div>
-        <div class="p-body">
-          <span class="p-cat">${escapeHtml(catName(p.categoryId))}</span>
-          <div class="p-name">${escapeHtml(p.name)}</div>
-          <div class="p-desc">${escapeHtml(p.description || '')}</div>
-          <div class="p-meta">
-            <span>${out ? '<span class="badge red">ناموجود</span>' : `<span class="badge green">موجود: ${fmt(p.quantity)}</span>`}</span>
-            <span>${sold > 0 ? `${fmt(sold)} فروش` : ''}</span>
-          </div>
-          <div class="p-price">${money(p.price)}</div>
-          <button class="btn primary full" ${out ? 'disabled' : ''} onclick="addToCart('${p.id}')">
-            ${out ? 'ناموجود' : 'افزودن به سبد'}
-          </button>
-        </div>
-      </article>`;
-    })
-    .join('');
 }
 
 $('#shop-search').addEventListener('input', (e) => {
@@ -518,12 +743,7 @@ $('#price-apply').addEventListener('click', () => {
   renderShop();
 });
 $('#shop-reset').addEventListener('click', () => {
-  shop.q = '';
-  shop.category = 'all';
-  shop.min = null;
-  shop.max = null;
-  shop.sort = 'new';
-  shop.inStock = false;
+  Object.assign(shop, { q: '', category: 'all', min: null, max: null, sort: 'new', inStock: false });
   $('#shop-search').value = '';
   $('#shop-sort').value = 'new';
   $('#shop-instock').checked = false;
@@ -533,15 +753,70 @@ $('#shop-reset').addEventListener('click', () => {
   renderShop();
 });
 
+/* ---------------- صفحه اختصاصی محصول ---------------- */
+function renderProductPage(p) {
+  const out = p.quantity <= 0;
+  const seller = state.sellers.find((s) => s.id === p.sellerId);
+  const sold = soldMap[p.id] || 0;
+  const gallery = p.image
+    ? `<img src="${p.image}" alt="${escapeHtml(p.name)}" />`
+    : `<div class="no-img">${emojiFor(catName(p.categoryId))}</div>`;
+
+  const related = state.products.filter((r) => r.id !== p.id && r.categoryId === p.categoryId).slice(0, 4);
+
+  $('#product-page').innerHTML = `
+    <div class="pp-gallery">${gallery}</div>
+    <div class="pp-info">
+      <span class="p-cat">${escapeHtml(catName(p.categoryId))}</span>
+      <h2>${escapeHtml(p.name)}</h2>
+      <div class="pp-seller">فروشنده: <b>${escapeHtml(seller ? seller.username : 'فروشگاه ردیف')}</b></div>
+      <div class="pp-desc">${escapeHtml(p.description || 'توضیحی برای این محصول ثبت نشده است.')}</div>
+      <div class="pp-facts">
+        <span class="badge ${out ? 'red' : 'green'}">${out ? 'ناموجود' : 'موجود'}</span>
+        ${sold > 0 ? `<span class="badge blue">${fmt(sold)} فروش</span>` : ''}
+        <span class="badge">دسته: ${escapeHtml(catName(p.categoryId))}</span>
+      </div>
+      <div class="pp-price">${money(p.price)}</div>
+      <div class="pp-actions">
+        <input type="number" id="pp-qty" min="1" value="1" />
+        <button class="btn gold" ${out ? 'disabled' : ''} onclick="addToCart('${p.id}', Number(document.getElementById('pp-qty').value))">
+          ${out ? 'ناموجود' : 'افزودن به سبد خرید'}
+        </button>
+      </div>
+    </div>
+    ${
+      related.length
+        ? `<div class="pp-related">
+            <h3>محصولات مرتبط</h3>
+            <div class="product-grid">
+              ${related
+                .map(
+                  (r) => `<article class="product-card" onclick="location.hash='#/product/${r.id}'">
+                    ${thumbHtml(r)}
+                    <div class="p-body">
+                      <div class="p-name">${escapeHtml(r.name)}</div>
+                      <div class="p-price">${money(r.price)}</div>
+                    </div>
+                  </article>`
+                )
+                .join('')}
+            </div>
+          </div>`
+        : ''
+    }
+  `;
+}
+
 /* ---------------- سبد خرید ---------------- */
-window.addToCart = (id) => {
+window.addToCart = (id, qty = 1) => {
   const p = productById(id);
   if (!p || p.quantity <= 0) return toast('این محصول موجود نیست', 'error');
+  qty = Math.max(1, Math.floor(Number(qty) || 1));
   const line = cart.find((c) => c.productId === id);
   const current = line ? line.quantity : 0;
-  if (current + 1 > p.quantity) return toast('بیشتر از موجودی انبار نمی‌توان سفارش داد', 'error');
-  if (line) line.quantity += 1;
-  else cart.push({ productId: id, quantity: 1 });
+  if (current + qty > p.quantity) return toast('بیشتر از موجودی انبار نمی‌توان سفارش داد', 'error');
+  if (line) line.quantity += qty;
+  else cart.push({ productId: id, quantity: qty });
   renderCart();
   toast('به سبد اضافه شد');
 };
@@ -615,12 +890,20 @@ $('#cart-fab').addEventListener('click', openCart);
 $('#cart-close').addEventListener('click', closeCart);
 $('#drawer-backdrop').addEventListener('click', closeCart);
 
-$('#checkout').addEventListener('click', async () => {
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    closeCart();
+    closeProductModal();
+    $('#auth-backdrop').hidden = true;
+  }
+});
+
+async function doCheckout() {
   if (!cart.length) return toast('سبد خرید خالی است', 'error');
   try {
     const inv = await api('/api/invoices', 'POST', {
       items: cart.map((c) => ({ productId: c.productId, quantity: c.quantity })),
-      customer: $('#buyer-name').value || 'سفارش آنلاین',
+      customer: $('#buyer-name').value || currentUser?.username || 'سفارش آنلاین',
       type: 'buyer',
     });
     cart.length = 0;
@@ -632,7 +915,25 @@ $('#checkout').addEventListener('click', async () => {
   } catch (e) {
     toast(e.message, 'error');
   }
+}
+
+$('#checkout').addEventListener('click', () => {
+  if (!currentUser) {
+    toast('برای ثبت سفارش ابتدا وارد حساب شوید', 'error');
+    closeCart();
+    openAuth('login', () => {
+      openCart();
+      doCheckout();
+    });
+    return;
+  }
+  doCheckout();
 });
 
 /* ---------------- شروع ---------------- */
-loadState().catch((e) => toast('خطا در بارگذاری: ' + e.message, 'error'));
+(async function init() {
+  applyTheme(document.documentElement.dataset.theme || 'dark');
+  await refreshAuth();
+  await loadState();
+  route();
+})().catch((e) => toast('خطا در بارگذاری: ' + e.message, 'error'));

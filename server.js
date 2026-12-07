@@ -1,25 +1,54 @@
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 
 const PORT = process.env.PORT || 3000;
 const DATA_DIR = path.join(__dirname, 'data');
 const DATA_FILE = path.join(DATA_DIR, 'db.json');
+const FONT_DIR = path.join(__dirname, 'node_modules', '@fontsource', 'vazirmatn', 'files');
 
 const app = express();
-app.use(express.json());
+app.use(express.json({ limit: '8mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
+// فونت وزیرمتن
+app.use('/fonts', express.static(FONT_DIR));
 
-/* ---------------- ذخیره‌سازی ---------------- */
+/* ---------------- ابزار ---------------- */
 
 function uid(prefix) {
   return prefix + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 }
 
+function makePassword(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(String(password), salt, 32).toString('hex');
+  return { salt, hash };
+}
+
+function verifyPassword(password, salt, hash) {
+  const h = crypto.scryptSync(String(password), salt, 32).toString('hex');
+  const a = Buffer.from(h, 'hex');
+  const b = Buffer.from(hash, 'hex');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+function validateImage(img) {
+  if (img == null || img === '') return null;
+  if (typeof img !== 'string') throw { status: 400, error: 'تصویر نامعتبر است' };
+  if (!img.startsWith('data:image/')) throw { status: 400, error: 'تصویر باید با فرمت معتبر آپلود شود' };
+  if (img.length > 6_000_000) throw { status: 400, error: 'حجم تصویر بیش از حد مجاز است' };
+  return img;
+}
+
+/* ---------------- داده‌ها ---------------- */
+
 function seed() {
-  const c = (name) => ({ id: uid('c'), name });
-  const categories = [c('الکترونیک'), c('پوشاک'), c('خوراکی'), c('لوازم خانگی')];
+  const categories = ['الکترونیک', 'پوشاک', 'خوراکی', 'لوازم خانگی'].map((name) => ({ id: uid('c'), name }));
   const byName = Object.fromEntries(categories.map((x) => [x.name, x.id]));
+
+  const seller = { id: uid('u'), username: 'seller', role: 'seller', ...makePassword('1234'), createdAt: new Date().toISOString() };
+  const buyer = { id: uid('u'), username: 'buyer', role: 'buyer', ...makePassword('1234'), createdAt: new Date().toISOString() };
 
   const mk = (name, cat, purchasePrice, price, quantity, description) => ({
     id: uid('p'),
@@ -29,6 +58,8 @@ function seed() {
     purchasePrice,
     price,
     quantity,
+    image: null,
+    sellerId: seller.id,
     createdAt: new Date(Date.now() - Math.floor(Math.random() * 10) * 86400000).toISOString(),
   });
 
@@ -45,7 +76,6 @@ function seed() {
     mk('سماور برقی ۳ لیتری', 'لوازم خانگی', 1650000, 2490000, 6, 'سماور استیل با گرم‌نگه‌دار خودکار'),
   ];
 
-  // یک فاکتور نمونه تا آمار از ابتدا زنده باشد
   const sample = products[0];
   const qty = 3;
   const item = {
@@ -72,7 +102,26 @@ function seed() {
     },
   ];
 
-  return { categories, products, invoices, nextInvoiceId: 1002 };
+  return { categories, products, invoices, users: [seller, buyer], sessions: [], nextInvoiceId: 1002 };
+}
+
+function migrate(db) {
+  if (!db.users) db.users = [];
+  if (!db.sessions) db.sessions = [];
+  // اکانت‌های نمونه
+  const ensureUser = (username, role) => {
+    if (!db.users.some((u) => u.username === username)) {
+      db.users.push({ id: uid('u'), username, role, ...makePassword('1234'), createdAt: new Date().toISOString() });
+    }
+  };
+  ensureUser('seller', 'seller');
+  ensureUser('buyer', 'buyer');
+  const seller = db.users.find((u) => u.role === 'seller');
+  for (const p of db.products) {
+    if (!p.sellerId && seller) p.sellerId = seller.id;
+    if (p.image === undefined) p.image = null;
+  }
+  return db;
 }
 
 function loadDB() {
@@ -80,7 +129,7 @@ function loadDB() {
     const raw = fs.readFileSync(DATA_FILE, 'utf8');
     const db = JSON.parse(raw);
     if (!db.products || !db.categories || !db.invoices) throw new Error('bad db');
-    return db;
+    return migrate(db);
   } catch (e) {
     const db = seed();
     saveDB(db);
@@ -100,12 +149,95 @@ const num = (v) => {
   return Number.isFinite(n) ? n : NaN;
 };
 
-/* ---------------- آمار و رتبه‌بندی ---------------- */
+/* ---------------- احراز هویت ---------------- */
+
+function userFromReq(db, req) {
+  let token = '';
+  const auth = req.headers['authorization'] || '';
+  if (auth.startsWith('Bearer ')) token = auth.slice(7);
+  if (!token && req.headers['x-auth-token']) token = req.headers['x-auth-token'];
+  if (!token) return null;
+  const sess = db.sessions.find((s) => s.token === token);
+  if (!sess) return null;
+  return db.users.find((u) => u.id === sess.userId) || null;
+}
+
+function publicUser(u) {
+  return { id: u.id, username: u.username, role: u.role };
+}
+
+function requireAuth(req, res, next) {
+  const db = loadDB();
+  const user = userFromReq(db, req);
+  if (!user) return res.status(401).json({ error: 'ابتدا وارد حساب خود شوید' });
+  req.db = db;
+  req.user = user;
+  next();
+}
+
+function requireSeller(req, res, next) {
+  const db = loadDB();
+  const user = userFromReq(db, req);
+  if (!user) return res.status(401).json({ error: 'ابتدا وارد حساب فروشنده شوید' });
+  if (user.role !== 'seller') return res.status(403).json({ error: 'این بخش فقط برای اکانت فروشنده است' });
+  req.db = db;
+  req.user = user;
+  next();
+}
+
+app.post('/api/auth/register', (req, res) => {
+  const { username, password, role } = req.body || {};
+  const uname = String(username || '').trim();
+  if (uname.length < 3) return res.status(400).json({ error: 'نام کاربری حداقل ۳ حرف باشد' });
+  if (String(password || '').length < 4) return res.status(400).json({ error: 'رمز عبور حداقل ۴ کاراکتر باشد' });
+  const r = role === 'seller' ? 'seller' : 'buyer';
+  const db = loadDB();
+  if (db.users.some((u) => u.username === uname))
+    return res.status(400).json({ error: 'این نام کاربری قبلاً ثبت شده است' });
+  const user = { id: uid('u'), username: uname, role: r, ...makePassword(password), createdAt: new Date().toISOString() };
+  db.users.push(user);
+  const token = crypto.randomBytes(24).toString('hex');
+  db.sessions.push({ token, userId: user.id, createdAt: new Date().toISOString() });
+  saveDB(db);
+  res.status(201).json({ token, user: publicUser(user) });
+});
+
+app.post('/api/auth/login', (req, res) => {
+  const { username, password } = req.body || {};
+  const db = loadDB();
+  const user = db.users.find((u) => u.username === String(username || '').trim());
+  if (!user || !verifyPassword(password || '', user.salt, user.hash))
+    return res.status(400).json({ error: 'نام کاربری یا رمز عبور اشتباه است' });
+  const token = crypto.randomBytes(24).toString('hex');
+  db.sessions.push({ token, userId: user.id, createdAt: new Date().toISOString() });
+  saveDB(db);
+  res.json({ token, user: publicUser(user) });
+});
+
+app.post('/api/auth/logout', (req, res) => {
+  const db = loadDB();
+  let token = '';
+  const auth = req.headers['authorization'] || '';
+  if (auth.startsWith('Bearer ')) token = auth.slice(7);
+  if (!token && req.headers['x-auth-token']) token = req.headers['x-auth-token'];
+  db.sessions = db.sessions.filter((s) => s.token !== token);
+  saveDB(db);
+  res.json({ ok: true });
+});
+
+app.get('/api/auth/me', (req, res) => {
+  const db = loadDB();
+  const user = userFromReq(db, req);
+  if (!user) return res.status(401).json({ error: 'not logged in' });
+  res.json(publicUser(user));
+});
+
+/* ---------------- آمار ---------------- */
 
 function computeStats(db) {
   let totalSales = 0;
   let totalCost = 0;
-  let invoiceCount = db.invoices.length;
+  const invoiceCount = db.invoices.length;
   let itemsSold = 0;
 
   const perProduct = new Map();
@@ -136,8 +268,7 @@ function computeStats(db) {
   const byProfitDesc = [...sold].sort((a, b) => b.profit - a.profit);
   const byProfitAsc = [...sold].sort((a, b) => a.profit - b.profit);
 
-  const inventoryValue = db.products.reduce((s, p) => s + p.purchasePrice * p.quantity, 0);
-  const inventoryRetail = db.products.reduce((s, p) => s + p.price * p.quantity, 0);
+  const inventoryValue = db.products.reduce((sum, p) => sum + p.purchasePrice * p.quantity, 0);
 
   return {
     totalSales,
@@ -148,7 +279,6 @@ function computeStats(db) {
     productCount: db.products.length,
     lowStock: db.products.filter((p) => p.quantity <= 5).length,
     inventoryValue,
-    inventoryRetail,
     rankings: {
       mostSales: byQtyDesc,
       leastSales: byQtyAsc,
@@ -158,22 +288,29 @@ function computeStats(db) {
   };
 }
 
-/* ---------------- API ---------------- */
+/* ---------------- خواندنی‌ها (عمومی) ---------------- */
 
 app.get('/api/state', (req, res) => {
   const db = loadDB();
-  res.json({ categories: db.categories, products: db.products, invoices: db.invoices });
+  const sellers = db.users.filter((u) => u.role === 'seller').map(publicUser);
+  res.json({
+    categories: db.categories,
+    products: db.products,
+    invoices: db.invoices,
+    sellers,
+  });
 });
 
 app.get('/api/stats', (req, res) => {
   res.json(computeStats(loadDB()));
 });
 
-/* دسته‌بندی‌ها */
-app.post('/api/categories', (req, res) => {
+/* ---------------- دسته‌بندی‌ها (فروشنده) ---------------- */
+
+app.post('/api/categories', requireSeller, (req, res) => {
   const name = String(req.body.name || '').trim();
   if (!name) return res.status(400).json({ error: 'نام دسته‌بندی را وارد کنید' });
-  const db = loadDB();
+  const db = req.db;
   if (db.categories.some((c) => c.name === name))
     return res.status(400).json({ error: 'این دسته‌بندی قبلاً ثبت شده است' });
   const cat = { id: uid('c'), name };
@@ -182,8 +319,8 @@ app.post('/api/categories', (req, res) => {
   res.status(201).json(cat);
 });
 
-app.delete('/api/categories/:id', (req, res) => {
-  const db = loadDB();
+app.delete('/api/categories/:id', requireSeller, (req, res) => {
+  const db = req.db;
   const id = req.params.id;
   if (db.products.some((p) => p.categoryId === id))
     return res.status(400).json({ error: 'این دسته دارای محصول است؛ ابتدا محصولات آن را حذف یا جابه‌جا کنید' });
@@ -192,72 +329,86 @@ app.delete('/api/categories/:id', (req, res) => {
   res.json({ ok: true });
 });
 
-/* محصولات */
-app.post('/api/products', (req, res) => {
-  const { name, description, categoryId, purchasePrice, price, quantity } = req.body;
-  if (!String(name || '').trim()) return res.status(400).json({ error: 'نام محصول را وارد کنید' });
-  const pp = num(purchasePrice);
-  const sp = num(price);
-  const qty = num(quantity);
-  if (!(pp >= 0)) return res.status(400).json({ error: 'قیمت خرید معتبر وارد کنید' });
-  if (!(sp > 0)) return res.status(400).json({ error: 'قیمت فروش معتبر وارد کنید' });
-  if (!(qty >= 0)) return res.status(400).json({ error: 'تعداد موجودی معتبر وارد کنید' });
+/* ---------------- محصولات ---------------- */
 
-  const db = loadDB();
-  const product = {
-    id: uid('p'),
-    name: String(name).trim(),
-    description: String(description || '').trim(),
-    categoryId: categoryId || null,
-    purchasePrice: pp,
-    price: sp,
-    quantity: Math.floor(qty),
-    createdAt: new Date().toISOString(),
-  };
-  db.products.push(product);
-  saveDB(db);
-  res.status(201).json(product);
+function productFromBody(body, existing) {
+  const out = {};
+  if (body.name !== undefined) {
+    if (!String(body.name).trim()) throw { status: 400, error: 'نام محصول نمی‌تواند خالی باشد' };
+    out.name = String(body.name).trim();
+  }
+  if (body.description !== undefined) out.description = String(body.description).trim();
+  if (body.categoryId !== undefined) out.categoryId = body.categoryId || null;
+  if (body.purchasePrice !== undefined) {
+    const n = num(body.purchasePrice);
+    if (!(n >= 0)) throw { status: 400, error: 'قیمت خرید معتبر وارد کنید' };
+    out.purchasePrice = n;
+  }
+  if (body.price !== undefined) {
+    const n = num(body.price);
+    if (!(n > 0)) throw { status: 400, error: 'قیمت فروش معتبر وارد کنید' };
+    out.price = n;
+  }
+  if (body.quantity !== undefined) {
+    const n = num(body.quantity);
+    if (!(n >= 0)) throw { status: 400, error: 'تعداد موجودی معتبر وارد کنید' };
+    out.quantity = Math.floor(n);
+  }
+  if (body.image !== undefined) out.image = validateImage(body.image);
+  return out;
+}
+
+app.post('/api/products', requireSeller, (req, res) => {
+  try {
+    const db = req.db;
+    const fields = productFromBody(req.body, null);
+    if (!fields.name) throw { status: 400, error: 'نام محصول را وارد کنید' };
+    if (fields.purchasePrice === undefined) throw { status: 400, error: 'قیمت خرید معتبر وارد کنید' };
+    if (fields.price === undefined) throw { status: 400, error: 'قیمت فروش معتبر وارد کنید' };
+    if (fields.quantity === undefined) throw { status: 400, error: 'تعداد موجودی معتبر وارد کنید' };
+    const product = {
+      id: uid('p'),
+      name: fields.name,
+      description: fields.description || '',
+      categoryId: fields.categoryId || null,
+      purchasePrice: fields.purchasePrice,
+      price: fields.price,
+      quantity: fields.quantity,
+      image: fields.image || null,
+      sellerId: req.user.id,
+      createdAt: new Date().toISOString(),
+    };
+    db.products.push(product);
+    saveDB(db);
+    res.status(201).json(product);
+  } catch (e) {
+    res.status(e.status || 500).json({ error: e.error || 'خطا در ثبت محصول' });
+  }
 });
 
-app.put('/api/products/:id', (req, res) => {
-  const db = loadDB();
-  const p = db.products.find((x) => x.id === req.params.id);
-  if (!p) return res.status(404).json({ error: 'محصول پیدا نشد' });
-  const { name, description, categoryId, purchasePrice, price, quantity } = req.body;
-  if (name !== undefined) {
-    if (!String(name).trim()) return res.status(400).json({ error: 'نام محصول نمی‌تواند خالی باشد' });
-    p.name = String(name).trim();
+app.put('/api/products/:id', requireSeller, (req, res) => {
+  try {
+    const db = req.db;
+    const p = db.products.find((x) => x.id === req.params.id);
+    if (!p) throw { status: 404, error: 'محصول پیدا نشد' };
+    Object.assign(p, productFromBody(req.body, p));
+    saveDB(db);
+    res.json(p);
+  } catch (e) {
+    res.status(e.status || 500).json({ error: e.error || 'خطا در ویرایش محصول' });
   }
-  if (description !== undefined) p.description = String(description).trim();
-  if (categoryId !== undefined) p.categoryId = categoryId || null;
-  if (purchasePrice !== undefined) {
-    const n = num(purchasePrice);
-    if (!(n >= 0)) return res.status(400).json({ error: 'قیمت خرید معتبر وارد کنید' });
-    p.purchasePrice = n;
-  }
-  if (price !== undefined) {
-    const n = num(price);
-    if (!(n > 0)) return res.status(400).json({ error: 'قیمت فروش معتبر وارد کنید' });
-    p.price = n;
-  }
-  if (quantity !== undefined) {
-    const n = num(quantity);
-    if (!(n >= 0)) return res.status(400).json({ error: 'تعداد موجودی معتبر وارد کنید' });
-    p.quantity = Math.floor(n);
-  }
-  saveDB(db);
-  res.json(p);
 });
 
-app.delete('/api/products/:id', (req, res) => {
-  const db = loadDB();
+app.delete('/api/products/:id', requireSeller, (req, res) => {
+  const db = req.db;
   db.products = db.products.filter((p) => p.id !== req.params.id);
   saveDB(db);
   res.json({ ok: true });
 });
 
-/* فاکتور (فروش) — تعداد از موجودی کم می‌شود */
-function createInvoice(db, { items, customer, type }) {
+/* ---------------- فاکتور ---------------- */
+
+function createInvoice(db, { items, customer, type }, user) {
   if (!Array.isArray(items) || items.length === 0) {
     throw { status: 400, error: 'حداقل یک محصول به فاکتور اضافه کنید' };
   }
@@ -283,17 +434,17 @@ function createInvoice(db, { items, customer, type }) {
       profit: (p.price - p.purchasePrice) * qty,
     });
   }
-  // کم کردن موجودی
   for (const line of lines) {
     const p = db.products.find((x) => x.id === line.productId);
     p.quantity -= line.quantity;
   }
-  const total = lines.reduce((s, l) => s + l.total, 0);
-  const cost = lines.reduce((s, l) => s + l.cost, 0);
+  const total = lines.reduce((sum, l) => sum + l.total, 0);
+  const cost = lines.reduce((sum, l) => sum + l.cost, 0);
   const invoice = {
     id: db.nextInvoiceId++,
     type: type === 'buyer' ? 'buyer' : 'seller',
-    customer: String(customer || (type === 'buyer' ? 'سفارش آنلاین' : 'مشتری حضوری')).trim(),
+    customer: String(customer || (type === 'buyer' ? user.username : 'مشتری حضوری')).trim(),
+    userId: user.id,
     date: new Date().toISOString(),
     items: lines,
     total,
@@ -306,8 +457,16 @@ function createInvoice(db, { items, customer, type }) {
 
 app.post('/api/invoices', (req, res) => {
   try {
+    const type = req.body && req.body.type === 'buyer' ? 'buyer' : 'seller';
     const db = loadDB();
-    const invoice = createInvoice(db, req.body);
+    const user = userFromReq(db, req);
+    if (type === 'seller') {
+      if (!user) return res.status(401).json({ error: 'برای ثبت فاکتور وارد حساب فروشنده شوید' });
+      if (user.role !== 'seller') return res.status(403).json({ error: 'زدن فاکتور فقط برای اکانت فروشنده است' });
+    } else if (!user) {
+      return res.status(401).json({ error: 'برای ثبت سفارش ابتدا وارد حساب خود شوید' });
+    }
+    const invoice = createInvoice(db, req.body, user);
     saveDB(db);
     res.status(201).json(invoice);
   } catch (e) {
@@ -316,7 +475,14 @@ app.post('/api/invoices', (req, res) => {
 });
 
 app.get('/api/invoices', (req, res) => {
-  res.json(loadDB().invoices);
+  const db = loadDB();
+  const user = userFromReq(db, req);
+  if (!user) return res.status(401).json({ error: 'ابتدا وارد حساب خود شوید' });
+  if (user.role !== 'seller') {
+    // خریدار فقط سفارش‌های خودش را می‌بیند
+    return res.json(db.invoices.filter((i) => i.userId === user.id));
+  }
+  res.json(db.invoices);
 });
 
 app.listen(PORT, '0.0.0.0', () => {
