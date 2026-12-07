@@ -116,6 +116,9 @@ function migrate(db) {
   };
   ensureUser('seller', 'seller');
   ensureUser('buyer', 'buyer');
+  // فقط یک اکانت فروشنده مجاز است
+  const sellers = db.users.filter((u) => u.role === 'seller');
+  sellers.slice(1).forEach((u) => (u.role = 'buyer'));
   const seller = db.users.find((u) => u.role === 'seller');
   for (const p of db.products) {
     if (!p.sellerId && seller) p.sellerId = seller.id;
@@ -190,7 +193,10 @@ app.post('/api/auth/register', (req, res) => {
   const uname = String(username || '').trim();
   if (uname.length < 3) return res.status(400).json({ error: 'نام کاربری حداقل ۳ حرف باشد' });
   if (String(password || '').length < 4) return res.status(400).json({ error: 'رمز عبور حداقل ۴ کاراکتر باشد' });
-  const r = role === 'seller' ? 'seller' : 'buyer';
+  // فقط یک اکانت فروشنده از پیش تعیین شده است؛ ساخت اکانت فروشنده مجاز نیست
+  if (role === 'seller')
+    return res.status(403).json({ error: 'ساخت اکانت فروشنده مجاز نیست؛ فقط یک اکانت فروشنده تعیین شده است' });
+  const r = 'buyer';
   const db = loadDB();
   if (db.users.some((u) => u.username === uname))
     return res.status(400).json({ error: 'این نام کاربری قبلاً ثبت شده است' });
@@ -338,7 +344,10 @@ function productFromBody(body, existing) {
     out.name = String(body.name).trim();
   }
   if (body.description !== undefined) out.description = String(body.description).trim();
-  if (body.categoryId !== undefined) out.categoryId = body.categoryId || null;
+  if (body.categoryId !== undefined) {
+    if (!body.categoryId) throw { status: 400, error: 'دسته‌بندی را انتخاب کنید — ثبت جنس بدون دسته‌بندی مجاز نیست' };
+    out.categoryId = body.categoryId;
+  }
   if (body.purchasePrice !== undefined) {
     const n = num(body.purchasePrice);
     if (!(n >= 0)) throw { status: 400, error: 'قیمت خرید معتبر وارد کنید' };
@@ -366,6 +375,9 @@ app.post('/api/products', requireSeller, (req, res) => {
     if (fields.purchasePrice === undefined) throw { status: 400, error: 'قیمت خرید معتبر وارد کنید' };
     if (fields.price === undefined) throw { status: 400, error: 'قیمت فروش معتبر وارد کنید' };
     if (fields.quantity === undefined) throw { status: 400, error: 'تعداد موجودی معتبر وارد کنید' };
+    if (!fields.categoryId) throw { status: 400, error: 'دسته‌بندی را انتخاب کنید — ثبت جنس بدون دسته‌بندی مجاز نیست' };
+    if (!db.categories.some((c) => c.id === fields.categoryId))
+      throw { status: 400, error: 'دسته‌بندی انتخاب‌شده معتبر نیست' };
     const product = {
       id: uid('p'),
       name: fields.name,
@@ -391,7 +403,10 @@ app.put('/api/products/:id', requireSeller, (req, res) => {
     const db = req.db;
     const p = db.products.find((x) => x.id === req.params.id);
     if (!p) throw { status: 404, error: 'محصول پیدا نشد' };
-    Object.assign(p, productFromBody(req.body, p));
+    const fields = productFromBody(req.body, p);
+    if (fields.categoryId !== undefined && !db.categories.some((c) => c.id === fields.categoryId))
+      throw { status: 400, error: 'دسته‌بندی انتخاب‌شده معتبر نیست' };
+    Object.assign(p, fields);
     saveDB(db);
     res.json(p);
   } catch (e) {

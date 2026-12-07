@@ -20,6 +20,39 @@ const catName = (id) => (state.categories.find((x) => x.id === id) || {}).name |
 const productById = (id) => state.products.find((p) => p.id === id);
 const isSeller = () => currentUser && currentUser.role === 'seller';
 
+/* ===== آیکون‌های SVG سفارشی (به‌جای ایموجی) ===== */
+const svg = (inner, sw = 1.7) =>
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
+
+const ICONS = {
+  // دسته‌بندی‌ها
+  electronics: svg('<path d="M4 13a8 8 0 0 1 16 0"/><rect x="3" y="13.5" width="4.2" height="7" rx="2"/><rect x="16.8" y="13.5" width="4.2" height="7" rx="2"/><path d="M12 5.5V3"/>'),
+  clothing: svg('<path d="M8.5 3.5L5 6l1.8 3.4L8 8.6V20.5h8V8.6l1.2.8L19 6l-3.5-2.5-3.5 1.7z"/>'),
+  food: svg('<path d="M4.5 8.5h11v6a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z"/><path d="M15.5 10h1.8a2.7 2.7 0 0 1 0 5.4h-1.8"/><path d="M7.5 5.2c0-1 .8-1.4.8-2.2M10.8 5.2c0-1 .8-1.4.8-2.2"/>'),
+  home: svg('<path d="M4 11l8-7 8 7"/><path d="M6.5 9.6V20h11V9.6"/><path d="M10 20v-5h4v5"/>'),
+  defaultCat: svg('<path d="M3.5 12.2V5.5A2 2 0 0 1 5.5 3.5h6.7l8.3 8.3a1.7 1.7 0 0 1 0 2.4l-6.3 6.3a1.7 1.7 0 0 1-2.4 0z"/><circle cx="8.3" cy="8.3" r="1.4"/>'),
+  // محصول / سبد / حساب
+  box: svg('<path d="M3.5 8L12 3.5 20.5 8v8L12 20.5 3.5 16z"/><path d="M3.5 8l8.5 4.8L20.5 8"/><path d="M12 12.8v7.7"/>', 1.6),
+  cart: svg('<circle cx="9.5" cy="20" r="1.6"/><circle cx="17" cy="20" r="1.6"/><path d="M3 4h2.2l2.4 11h10.1L20 7.5H6.2"/>', 2),
+  user: svg('<circle cx="12" cy="8" r="4"/><path d="M4.5 20c1.4-3.7 4.2-5.5 7.5-5.5s6.1 1.8 7.5 5.5"/>', 2),
+  // آمار و رتبه‌بندی
+  trophy: svg('<path d="M7 4h10v5.2a5 5 0 0 1-10 0z"/><path d="M7 6H4.2A2.8 2.8 0 0 0 7 9.4"/><path d="M17 6h2.8A2.8 2.8 0 0 1 17 9.4"/><path d="M9.2 14.4h5.6l1 3.6H8.2z"/><path d="M8.5 20.5h7"/>', 1.8),
+  down: svg('<path d="M4 7l5.5 5.5 3.5-3.5L20 16.5"/><path d="M20 12v4.5h-4.5"/>', 1.9),
+  wallet: svg('<rect x="3" y="6" width="18" height="13.5" rx="2.5"/><path d="M3 9.5h18"/><path d="M16.5 14.8h2.2"/>', 1.8),
+  chart: svg('<path d="M4 20V11"/><path d="M9.3 20V6.5"/><path d="M14.7 20v-5"/><path d="M20 20V9"/><path d="M3 20h18"/>', 1.9),
+  // تم
+  moon: svg('<path d="M20.5 14.3A8.6 8.6 0 0 1 9.7 3.5a8.6 8.6 0 1 0 10.8 10.8z"/>', 2),
+  sun: svg('<circle cx="12" cy="12" r="4.2"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M18.7 5.3L17 7M7 17l-1.7 1.7"/>', 2),
+};
+
+function catIcon(name) {
+  if (name === 'الکترونیک') return ICONS.electronics;
+  if (name === 'پوشاک') return ICONS.clothing;
+  if (name === 'خوراکی') return ICONS.food;
+  if (name === 'لوازم خانگی') return ICONS.home;
+  return ICONS.defaultCat;
+}
+
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
@@ -102,11 +135,15 @@ function renderAll() {
 function applyTheme(theme) {
   document.documentElement.dataset.theme = theme;
   localStorage.setItem('radif_theme', theme);
-  $('#theme-toggle').textContent = theme === 'dark' ? '☀️' : '🌙';
+  $('#ts-knob').innerHTML = theme === 'dark' ? ICONS.moon : ICONS.sun;
+  $('#ts-label').textContent = theme === 'dark' ? 'حالت تاریک' : 'حالت روشن';
 }
 $('#theme-toggle').addEventListener('click', () => {
   applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
 });
+
+/* کلیک روی لوگو = بازگشت به خانه (فروشگاه) */
+$('#brand-home').addEventListener('click', () => (location.hash = '#/'));
 
 /* ---------------- مسیریابی و نمایش بخش‌ها ---------------- */
 function setNavActive(name) {
@@ -210,7 +247,6 @@ function setAuthMode(mode) {
   $$('.auth-tab').forEach((t) => t.classList.toggle('active', t.dataset.auth === mode));
   $('#auth-title').textContent = mode === 'login' ? 'ورود به حساب' : 'ساخت اکانت جدید';
   $('#auth-submit').textContent = mode === 'login' ? 'ورود' : 'ساخت اکانت';
-  $('#a-role-wrap').hidden = mode !== 'register';
   $('#auth-form').dataset.mode = mode;
 }
 
@@ -230,11 +266,7 @@ $('#auth-form').addEventListener('submit', async (e) => {
     const res =
       mode === 'login'
         ? await api('/api/auth/login', 'POST', { username, password })
-        : await api('/api/auth/register', 'POST', {
-            username,
-            password,
-            role: $('#a-role').value,
-          });
+        : await api('/api/auth/register', 'POST', { username, password });
     token = res.token;
     localStorage.setItem('radif_token', token);
     currentUser = res.user;
@@ -243,7 +275,11 @@ $('#auth-form').addEventListener('submit', async (e) => {
     $('#auth-backdrop').hidden = true;
     afterAuth = null;
     renderAuthUI();
-    toast(`خوش آمدید ${res.user.username} — اکانت ${res.user.role === 'seller' ? 'فروشنده' : 'خریدار'}`);
+    toast(
+      mode === 'register'
+        ? `اکانت خریدار «${res.user.username}» ساخته شد`
+        : `خوش آمدید ${res.user.username} — اکانت ${res.user.role === 'seller' ? 'فروشنده' : 'خریدار'}`
+    );
     if (after) after();
     else if (!isSeller()) location.hash = '#/';
   } catch (err) {
@@ -304,7 +340,7 @@ function openProductModal(product) {
   $('#p-name').value = product ? product.name : '';
   $('#p-desc').value = product ? product.description || '' : '';
   $('#p-category').innerHTML =
-    '<option value="">بدون دسته</option>' +
+    '<option value="" disabled selected>دسته‌بندی را انتخاب کنید…</option>' +
     state.categories.map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
   $('#p-category').value = product ? product.categoryId || '' : '';
   $('#p-purchase').value = product ? product.purchasePrice : '';
@@ -394,10 +430,12 @@ $('#p-image').addEventListener('change', async (e) => {
 $('#product-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const id = $('#p-id').value;
+  const categoryId = $('#p-category').value;
+  if (!categoryId) return toast('دسته‌بندی را انتخاب کنید — جنس بدون دسته‌بندی ثبت نمی‌شود', 'error');
   const body = {
     name: $('#p-name').value,
     description: $('#p-desc').value,
-    categoryId: $('#p-category').value || null,
+    categoryId,
     purchasePrice: $('#p-purchase').value,
     price: $('#p-price').value,
     quantity: $('#p-qty').value,
@@ -634,11 +672,6 @@ async function renderStats() {
 /* ---------------- فروشگاه آنلاین ---------------- */
 const shop = { q: '', category: 'all', min: null, max: null, sort: 'new', inStock: false };
 
-const emojiFor = (cat) => {
-  const map = { الکترونیک: '🎧', پوشاک: '👕', خوراکی: '🍫', 'لوازم خانگی': '🏠' };
-  return map[cat] || '🛒';
-};
-
 function renderShopCats() {
   const box = $('#shop-cats');
   const all = [{ id: 'all', name: 'همه محصولات' }, ...state.categories];
@@ -681,7 +714,7 @@ function filteredProducts() {
 
 function thumbHtml(p) {
   if (p.image) return `<div class="p-thumb"><img src="${p.image}" alt="${escapeHtml(p.name)}" /></div>`;
-  return `<div class="p-thumb">${emojiFor(catName(p.categoryId))}</div>`;
+  return `<div class="p-thumb">${catIcon(catName(p.categoryId))}</div>`;
 }
 
 function renderShop() {
@@ -760,7 +793,7 @@ function renderProductPage(p) {
   const sold = soldMap[p.id] || 0;
   const gallery = p.image
     ? `<img src="${p.image}" alt="${escapeHtml(p.name)}" />`
-    : `<div class="no-img">${emojiFor(catName(p.categoryId))}</div>`;
+    : `<div class="no-img">${catIcon(catName(p.categoryId))}</div>`;
 
   const related = state.products.filter((r) => r.id !== p.id && r.categoryId === p.categoryId).slice(0, 4);
 
@@ -851,9 +884,17 @@ function cartTotals() {
   );
 }
 
+let lastCartCount = 0;
 function renderCart() {
   const { total, count } = cartTotals();
-  $('#cart-badge').textContent = fmt(count);
+  const badge = $('#cart-badge');
+  badge.textContent = fmt(count);
+  if (count !== lastCartCount) {
+    badge.classList.remove('pop');
+    void badge.offsetWidth;
+    badge.classList.add('pop');
+    lastCartCount = count;
+  }
   $('#cart-total').textContent = money(total);
   const box = $('#cart-items');
   if (!cart.length) {
@@ -932,6 +973,8 @@ $('#checkout').addEventListener('click', () => {
 
 /* ---------------- شروع ---------------- */
 (async function init() {
+  // آیکون‌های آمار و رتبه‌بندی
+  $$('[data-ic]').forEach((el) => (el.innerHTML = ICONS[el.dataset.ic] || ''));
   applyTheme(document.documentElement.dataset.theme || 'dark');
   await refreshAuth();
   await loadState();
