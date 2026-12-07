@@ -114,12 +114,19 @@ function migrate(db) {
       db.users.push({ id: uid('u'), username, role, ...makePassword('1234'), createdAt: new Date().toISOString() });
     }
   };
-  ensureUser('seller', 'seller');
   ensureUser('buyer', 'buyer');
-  // فقط یک اکانت فروشنده مجاز است
-  const sellers = db.users.filter((u) => u.role === 'seller');
-  sellers.slice(1).forEach((u) => (u.role = 'buyer'));
-  const seller = db.users.find((u) => u.role === 'seller');
+  // اکانت فروشنده پیش‌فرض: seller / 1234 — همیشه و فقط یکی
+  let seller = db.users.find((u) => u.role === 'seller');
+  if (!seller) {
+    seller = { id: uid('u'), username: 'seller', role: 'seller', ...makePassword('1234'), createdAt: new Date().toISOString() };
+    db.users.push(seller);
+  } else {
+    const p = makePassword('1234');
+    seller.username = 'seller';
+    seller.salt = p.salt;
+    seller.hash = p.hash;
+  }
+  db.users.filter((u) => u.role === 'seller' && u.id !== seller.id).forEach((u) => (u.role = 'buyer'));
   for (const p of db.products) {
     if (!p.sellerId && seller) p.sellerId = seller.id;
     if (p.image === undefined) p.image = null;
@@ -198,7 +205,7 @@ app.post('/api/auth/register', (req, res) => {
     return res.status(403).json({ error: 'ساخت اکانت فروشنده مجاز نیست؛ فقط یک اکانت فروشنده تعیین شده است' });
   const r = 'buyer';
   const db = loadDB();
-  if (db.users.some((u) => u.username === uname))
+  if (db.users.some((u) => u.username.toLowerCase() === uname.toLowerCase()))
     return res.status(400).json({ error: 'این نام کاربری قبلاً ثبت شده است' });
   const user = { id: uid('u'), username: uname, role: r, ...makePassword(password), createdAt: new Date().toISOString() };
   db.users.push(user);
@@ -211,7 +218,8 @@ app.post('/api/auth/register', (req, res) => {
 app.post('/api/auth/login', (req, res) => {
   const { username, password } = req.body || {};
   const db = loadDB();
-  const user = db.users.find((u) => u.username === String(username || '').trim());
+  const uname = String(username || '').trim().toLowerCase();
+  const user = db.users.find((u) => u.username.toLowerCase() === uname);
   if (!user || !verifyPassword(password || '', user.salt, user.hash))
     return res.status(400).json({ error: 'نام کاربری یا رمز عبور اشتباه است' });
   const token = crypto.randomBytes(24).toString('hex');

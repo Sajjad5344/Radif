@@ -744,6 +744,15 @@ function renderShop() {
   $('#results-count').textContent = `${fmt(list.length)} محصول یافت شد`;
   $('#shop-empty').hidden = list.length > 0;
 
+  // شمارنده فقط وقتی عبارتی جستجو یا فیلتری فعال باشد نمایش داده می‌شود
+  const hasQuery =
+    shop.q.trim() !== '' ||
+    shop.category !== 'all' ||
+    shop.min != null ||
+    shop.max != null ||
+    shop.inStock;
+  $('.results-head').hidden = !hasQuery;
+
   const activeBits = [];
   if (shop.q) activeBits.push(`جستجو: «${shop.q}»`);
   if (shop.category !== 'all') activeBits.push(`دسته: ${catName(shop.category)}`);
