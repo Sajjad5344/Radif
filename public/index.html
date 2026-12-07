@@ -4,7 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ردیف | فروشگاه و مدیریت فروش</title>
-  <script>document.documentElement.dataset.theme = localStorage.getItem('radif_theme') || 'dark';</script>
+  <script>document.documentElement.dataset.theme = localStorage.getItem('radif_theme') || 'light';</script>
+  <link rel="stylesheet" href="/f/noto/index.css" />
+  <link rel="stylesheet" href="/f/playfair/index.css" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -19,7 +21,7 @@
       </span>
       <div>
         <h1>ردیف</h1>
-        <small>فروشگاه آنلاین</small>
+        <small>گالری و فروشگاه</small>
       </div>
     </div>
     <nav class="main-nav">
@@ -29,11 +31,11 @@
     <div class="top-actions">
       <button class="theme-switch" id="theme-toggle" title="تغییر حالت روشن/تاریک">
         <span class="ts-track"><span class="ts-knob" id="ts-knob"></span></span>
-        <span class="ts-label" id="ts-label">حالت تاریک</span>
+        <span class="ts-label" id="ts-label">حالت روشن</span>
       </button>
       <div id="auth-box">
-        <button class="btn gold" id="auth-open">
-          <svg class="btn-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4.5 20c1.4-3.7 4.2-5.5 7.5-5.5s6.1 1.8 7.5 5.5"/></svg>
+        <button class="btn" id="auth-open">
+          <svg class="btn-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4.5 20c1.4-3.7 4.2-5.5 7.5-5.5s6.1 1.8 7.5 5.5"/></svg>
           ورود / ساخت اکانت
         </button>
       </div>
@@ -44,23 +46,19 @@
     </div>
   </header>
 
-  <!-- ================= فروشگاه آنلاین (صفحه پیش‌فرض) ================= -->
+  <!-- ================= فروشگاه (صفحه پیش‌فرض) ================= -->
   <main id="view-shop" class="view active">
-    <div class="shop-toolbar">
-      <div class="search-wrap">
-        <svg class="search-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-        <input type="search" id="shop-search" placeholder="جستجوی محصول…" />
+    <section class="hero">
+      <div class="hero-inner">
+        <p class="hero-kicker">مجموعهٔ این هفته</p>
+        <h2>چیزهای خوب، با حوصله انتخاب شده‌اند</h2>
+        <form id="shop-search-form" class="hero-search">
+          <svg class="search-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+          <input type="search" id="shop-search" placeholder="جستجو در میان محصولات…" />
+          <button class="btn primary" type="submit">جستجو</button>
+        </form>
       </div>
-      <select id="shop-sort">
-        <option value="new">جدیدترین</option>
-        <option value="sales">پرفروش‌ترین</option>
-        <option value="cheap">ارزان‌ترین</option>
-        <option value="expensive">گران‌ترین</option>
-        <option value="name">نام (الفبا)</option>
-      </select>
-      <label class="check"><input type="checkbox" id="shop-instock" /> فقط موجود</label>
-      <button class="btn ghost" id="shop-reset">پاک کردن فیلترها</button>
-    </div>
+    </section>
 
     <div class="shop-layout">
       <aside class="filters">
@@ -71,7 +69,17 @@
           <input type="number" id="price-min" placeholder="از" min="0" />
           <input type="number" id="price-max" placeholder="تا" min="0" />
         </div>
-        <button class="btn gold full" id="price-apply">اعمال فیلتر قیمت</button>
+        <button class="btn primary full" id="price-apply">اعمال فیلتر قیمت</button>
+        <h3>مرتب‌سازی</h3>
+        <select id="shop-sort">
+          <option value="new">جدیدترین</option>
+          <option value="sales">پرفروش‌ترین</option>
+          <option value="cheap">ارزان‌ترین</option>
+          <option value="expensive">گران‌ترین</option>
+          <option value="name">نام (الفبا)</option>
+        </select>
+        <label class="check"><input type="checkbox" id="shop-instock" /> فقط کالاهای موجود</label>
+        <button class="btn ghost full" id="shop-reset">پاک کردن فیلترها</button>
         <div class="filter-summary" id="filter-summary"></div>
       </aside>
 
@@ -83,13 +91,166 @@
     </div>
   </main>
 
+  <!-- ================= صفحه جستجو ================= -->
+  <main id="view-search" class="view">
+    <div class="search-page-head">
+      <form id="search-page-form" class="hero-search big">
+        <svg class="search-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input type="search" id="sp-search" placeholder="جستجو در میان محصولات…" />
+        <button class="btn primary" type="submit">جستجو</button>
+      </form>
+      <p class="search-count" id="search-count"></p>
+    </div>
+    <div class="product-grid" id="search-grid"></div>
+    <div class="empty" id="search-empty" hidden>محصولی با این عبارت پیدا نشد.</div>
+  </main>
+
   <!-- ================= صفحه اختصاصی محصول ================= -->
   <main id="view-product" class="view">
     <button class="btn ghost back-btn" id="back-shop">
-      <svg class="btn-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg>
+      <svg class="btn-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg>
       بازگشت به فروشگاه
     </button>
     <div class="product-page" id="product-page"></div>
+  </main>
+
+  <!-- ================= تصفیه حساب ================= -->
+  <main id="view-checkout" class="view">
+    <div class="checkout-head">
+      <p class="hero-kicker">گام آخر</p>
+      <h2>تصفیه حساب</h2>
+    </div>
+
+    <div class="checkout-layout" id="checkout-main">
+      <form id="checkout-form" class="checkout-form" novalidate>
+        <section class="co-section">
+          <h3><span class="co-step">۱</span> اطلاعات گیرنده</h3>
+          <div class="two-col">
+            <label>نام و نام خانوادگی *
+              <input type="text" id="co-name" autocomplete="name" required />
+            </label>
+            <label>شماره موبایل *
+              <input type="tel" id="co-phone" inputmode="numeric" placeholder="۰۹۱۲۱۲۳۴۵۶۷" required />
+            </label>
+          </div>
+        </section>
+
+        <section class="co-section">
+          <h3><span class="co-step">۲</span> نشانی و کد پستی</h3>
+          <label>آدرس کامل *
+            <textarea id="co-address" rows="3" placeholder="استان، شهر، خیابان، کوچه، پلاک، واحد" required></textarea>
+          </label>
+          <div class="two-col">
+            <label>کد پستی (۱۰ رقم) *
+              <input type="text" id="co-postal" inputmode="numeric" maxlength="10" placeholder="۱۲۳۴۵۶۷۸۹۰" required />
+            </label>
+            <label>شهر
+              <input type="text" id="co-city" placeholder="مثلاً تهران" />
+            </label>
+          </div>
+        </section>
+
+        <section class="co-section">
+          <h3><span class="co-step">۳</span> روش تحویل</h3>
+          <div class="deliver-opts" id="deliver-opts">
+            <label class="deliver-opt">
+              <input type="radio" name="delivery" value="courier" checked />
+              <span class="do-body">
+                <b>پیک موتوری</b>
+                <small>ارسال در همان روز · ۸۹٬۰۰۰ تومان</small>
+              </span>
+            </label>
+            <label class="deliver-opt">
+              <input type="radio" name="delivery" value="post" />
+              <span class="do-body">
+                <b>پست پیشتاز</b>
+                <small>۲ تا ۴ روز کاری · ۴۵٬۰۰۰ تومان</small>
+              </span>
+            </label>
+            <label class="deliver-opt">
+              <input type="radio" name="delivery" value="pickup" />
+              <span class="do-body">
+                <b>تحویل حضوری</b>
+                <small>در فروشگاه · رایگان</small>
+              </span>
+            </label>
+          </div>
+          <label>بازهٔ زمانی تحویل
+            <select id="co-time">
+              <option value="صبح ۹ تا ۱۲">صبح ۹ تا ۱۲</option>
+              <option value="عصر ۱۴ تا ۱۸">عصر ۱۴ تا ۱۸</option>
+              <option value="شب ۱۸ تا ۲۱">شب ۱۸ تا ۲۱</option>
+            </select>
+          </label>
+        </section>
+
+        <section class="co-section">
+          <h3><span class="co-step">۴</span> روش پرداخت</h3>
+          <div class="deliver-opts">
+            <label class="deliver-opt">
+              <input type="radio" name="payment" value="online" checked />
+              <span class="do-body">
+                <b>پرداخت اینترنتی با کارت</b>
+                <small>کارت شتابی · پرداخت امن</small>
+              </span>
+            </label>
+            <label class="deliver-opt">
+              <input type="radio" name="payment" value="cash" />
+              <span class="do-body">
+                <b>پرداخت در محل تحویل</b>
+                <small>نقد یا کارت هنگام تحویل</small>
+              </span>
+            </label>
+          </div>
+          <div id="card-fields" class="card-fields">
+            <div class="two-col">
+              <label>شماره کارت *
+                <input type="text" id="co-card" inputmode="numeric" maxlength="19" placeholder="۶۰۳۷ ۹۹۰۰ ۱۲۳۴ ۵۶۷۸" dir="ltr" />
+              </label>
+              <label>نام دارنده کارت
+                <input type="text" id="co-cardname" placeholder="به نام" />
+              </label>
+            </div>
+            <div class="three-col">
+              <label>ماه انقضا *
+                <input type="text" id="co-exp-m" inputmode="numeric" maxlength="2" placeholder="۰۷" dir="ltr" />
+              </label>
+              <label>سال انقضا *
+                <input type="text" id="co-exp-y" inputmode="numeric" maxlength="2" placeholder="۰۶" dir="ltr" />
+              </label>
+              <label>CVV2 *
+                <input type="password" id="co-cvv" inputmode="numeric" maxlength="4" placeholder="۱۲۳" dir="ltr" />
+              </label>
+            </div>
+            <p class="secure-note">
+              شماره کارت فقط برای اعتبارسنجی همین پرداخت استفاده می‌شود و <b>هرگز ذخیره نمی‌شود</b>؛ تنها ۴ رقم آخر نگه داشته می‌شود.
+            </p>
+          </div>
+        </section>
+      </form>
+
+      <aside class="co-summary">
+        <h3>خلاصهٔ سفارش</h3>
+        <div id="co-items" class="co-items"></div>
+        <div class="co-lines">
+          <div><span>جمع کالاها</span><b id="co-goods">۰ تومان</b></div>
+          <div><span>هزینهٔ ارسال</span><b id="co-fee">۰ تومان</b></div>
+          <div class="co-grand"><span>مبلغ قابل پرداخت</span><b id="co-grand">۰ تومان</b></div>
+        </div>
+        <button class="btn primary full big" id="co-submit" type="button">ثبت نهایی سفارش</button>
+        <p class="co-hint">با ثبت سفارش، موجودی کالاها به‌صورت خودکار کم می‌شود.</p>
+      </aside>
+    </div>
+
+    <div id="checkout-success" class="checkout-success" hidden>
+      <div class="success-mark">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16.5 9.5"/></svg>
+      </div>
+      <h2>سفارش شما ثبت شد</h2>
+      <p id="success-line"></p>
+      <p class="success-sub" id="success-sub"></p>
+      <button class="btn primary" id="success-home">بازگشت به فروشگاه</button>
+    </div>
   </main>
 
   <!-- ================= پنل فروشنده ================= -->
@@ -102,14 +263,13 @@
       <button class="sub-btn" data-page="stats">آمار و رتبه‌بندی فروش</button>
     </nav>
 
-    <!-- محصولات -->
     <section class="page active" id="page-products">
       <div class="page-head">
         <h2>مدیریت اجناس</h2>
         <div class="head-actions">
           <input type="search" id="prod-search" placeholder="جستجو در محصولات…" />
-          <button class="btn gold" id="btn-add-product">
-            <svg class="btn-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+          <button class="btn primary" id="btn-add-product">
+            <svg class="btn-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
             افزودن محصول
           </button>
         </div>
@@ -132,19 +292,17 @@
       </div>
     </section>
 
-    <!-- دسته‌بندی‌ها -->
     <section class="page" id="page-categories">
       <div class="page-head">
         <h2>دسته‌بندی محصولات <span class="hint">(خود فروشنده تعیین می‌کند)</span></h2>
       </div>
       <form class="inline-form" id="cat-form">
         <input type="text" id="cat-name" placeholder="نام دسته‌بندی جدید…" required />
-        <button class="btn gold" type="submit">افزودن دسته</button>
+        <button class="btn primary" type="submit">افزودن دسته</button>
       </form>
       <div class="chip-list" id="cat-list"></div>
     </section>
 
-    <!-- فاکتور جدید -->
     <section class="page" id="page-new-invoice">
       <div class="page-head"><h2>زدن فاکتور فروش</h2></div>
       <div class="invoice-builder">
@@ -157,7 +315,7 @@
             <label>تعداد
               <input type="number" id="inv-qty" min="1" value="1" />
             </label>
-            <button class="btn gold" type="submit">افزودن به فاکتور</button>
+            <button class="btn primary" type="submit">افزودن به فاکتور</button>
           </form>
           <label class="block-label">نام مشتری
             <input type="text" id="inv-customer" placeholder="مشتری حضوری" />
@@ -184,7 +342,6 @@
       </div>
     </section>
 
-    <!-- لیست فاکتورها -->
     <section class="page" id="page-invoices">
       <div class="page-head">
         <h2>فاکتورهای ثبت‌شده</h2>
@@ -199,11 +356,9 @@
       <div id="invoices-list" class="invoice-list"></div>
     </section>
 
-    <!-- آمار -->
     <section class="page" id="page-stats">
       <div class="page-head"><h2>آمار فروش و رتبه‌بندی محصولات</h2></div>
       <div class="stat-grid" id="stat-cards"></div>
-
       <div class="rank-grid">
         <div class="card rank-card">
           <h3><span class="rank-ic" data-ic="trophy"></span> بیشترین فروش (بر اساس تعداد)</h3>
@@ -249,27 +404,23 @@
       <div class="foot-col">
         <h4>آدرس</h4>
         <p class="foot-line">
-          <svg class="foot-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s7-5.5 7-11a7 7 0 1 0-14 0c0 5.5 7 11 7 11z"/><circle cx="12" cy="10" r="2.6"/></svg>
+          <svg class="foot-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s7-5.5 7-11a7 7 0 1 0-14 0c0 5.5 7 11 7 11z"/><circle cx="12" cy="10" r="2.6"/></svg>
           تهران، خیابان ولیعصر، بالاتر از پارک ساعی، پلاک ۱۲۳، طبقه دوم
         </p>
         <p class="foot-line">
-          <svg class="foot-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>
+          <svg class="foot-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>
           شنبه تا پنجشنبه، ۹ صبح تا ۶ عصر
         </p>
       </div>
       <div class="foot-col">
         <h4>تماس با ما</h4>
         <p class="foot-line">
-          <svg class="foot-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4l2 5-2.5 1.5a12 12 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg>
+          <svg class="foot-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4l2 5-2.5 1.5a12 12 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg>
           ۰۲۱-۹۱۰۰۱۲۳۴
         </p>
         <p class="foot-line">
-          <svg class="foot-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>
+          <svg class="foot-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>
           info@radif.example
-        </p>
-        <p class="foot-line">
-          <svg class="foot-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/><path d="M9 12l2 2 4-4"/></svg>
-          پشتیبانی: شنبه تا چهارشنبه
         </p>
       </div>
     </div>
@@ -278,7 +429,7 @@
 
   <!-- سبد خرید -->
   <button class="cart-fab" id="cart-fab">
-    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <circle cx="9.5" cy="20" r="1.6"/><circle cx="17" cy="20" r="1.6"/>
       <path d="M3 4h2.2l2.4 11h10.1L20 7.5H6.2"/>
     </svg>
@@ -293,11 +444,9 @@
     </div>
     <div id="cart-items" class="cart-items"></div>
     <div class="cart-foot">
-      <label>نام خریدار (اختیاری)
-        <input type="text" id="buyer-name" placeholder="نام شما" />
-      </label>
-      <div class="cart-total">مبلغ قابل پرداخت: <b id="cart-total">۰ تومان</b></div>
-      <button class="btn success full" id="checkout">ثبت سفارش</button>
+      <div class="cart-total">مبلغ کالاها: <b id="cart-total">۰ تومان</b></div>
+      <button class="btn primary full big" id="checkout">ادامه و تصفیه حساب</button>
+      <p class="co-hint">در صفحهٔ تصفیه حساب، نشانی، کد پستی، روش تحویل و پرداخت را تکمیل کنید.</p>
     </div>
   </aside>
 
@@ -340,7 +489,7 @@
         </label>
         <div class="modal-foot">
           <button type="button" class="btn ghost" id="modal-cancel">انصراف</button>
-          <button type="submit" class="btn gold">ذخیره</button>
+          <button type="submit" class="btn primary">ذخیره</button>
         </div>
       </form>
     </div>
@@ -364,7 +513,7 @@
         <label>رمز عبور
           <input type="password" id="a-password" autocomplete="current-password" required />
         </label>
-        <button class="btn gold full" type="submit" id="auth-submit">ورود</button>
+        <button class="btn primary full" type="submit" id="auth-submit">ورود</button>
       </form>
       <div class="auth-hint">
         اکانت‌های نمونه: <code>seller / 1234</code> (فروشنده) و <code>buyer / 1234</code> (خریدار)

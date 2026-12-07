@@ -187,6 +187,8 @@ function navigateSeller() {
 function route() {
   const h = location.hash || '#/';
   if (h.startsWith('#/product/')) return showProductPage(h.slice('#/product/'.length));
+  if (h.startsWith('#/search')) return showSearchPage(h);
+  if (h.startsWith('#/checkout')) return showCheckoutPage();
   if (h === '#/seller') {
     if (!currentUser || !isSeller()) {
       location.hash = '#/';
@@ -211,6 +213,209 @@ $$('.nav-btn').forEach((b) =>
   })
 );
 $('#back-shop').addEventListener('click', () => (location.hash = '#/'));
+
+/* ---------------- صفحه جستجو ---------------- */
+const searchState = { q: '' };
+
+function showSearchPage(hash) {
+  const qi = hash.indexOf('?q=');
+  if (qi > -1) searchState.q = decodeURIComponent(hash.slice(qi + 3));
+  $$('.view').forEach((v) => v.classList.remove('active'));
+  $('#view-search').classList.add('active');
+  document.body.classList.add('shop-mode');
+  setNavActive('shop');
+  $('#sp-search').value = searchState.q;
+  renderSearch();
+  window.scrollTo({ top: 0 });
+  $('#sp-search').focus();
+}
+
+function renderSearch() {
+  const q = searchState.q.trim().toLowerCase();
+  const list = q
+    ? state.products.filter(
+        (p) =>
+          p.name.toLowerCase().includes(q) ||
+          (p.description || '').toLowerCase().includes(q) ||
+          catName(p.categoryId).toLowerCase().includes(q)
+      )
+    : [...state.products];
+
+  $('#search-count').innerHTML = searchState.q.trim()
+    ? `«<b>${escapeHtml(searchState.q.trim())}</b>» — <b>${fmt(list.length)}</b> محصول یافت شد`
+    : `<b>${fmt(list.length)}</b> محصول`;
+
+  $('#search-grid').innerHTML = list.map(productCard).join('');
+  $('#search-empty').hidden = list.length > 0;
+}
+
+$('#search-page-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  searchState.q = $('#sp-search').value;
+  renderSearch();
+});
+$('#sp-search').addEventListener('input', (e) => {
+  searchState.q = e.target.value;
+  renderSearch();
+});
+
+/* ---------------- صفحه تصفیه حساب ---------------- */
+const DELIVERY_FEE = { courier: 89000, post: 45000, pickup: 0 };
+const DELIVERY_LABEL = { courier: 'پیک موتوری', post: 'پست پیشتاز', pickup: 'تحویل حضوری' };
+let lastOrder = null;
+
+function currentDelivery() {
+  const el = document.querySelector('input[name="delivery"]:checked');
+  return el ? el.value : 'courier';
+}
+function currentPayment() {
+  const el = document.querySelector('input[name="payment"]:checked');
+  return el ? el.value : 'online';
+}
+
+function renderCheckout() {
+  const { total, count } = cartTotals();
+  const fee = DELIVERY_FEE[currentDelivery()];
+  $('#co-items').innerHTML = cart
+    .map((c) => {
+      const p = productById(c.productId);
+      if (!p) return '';
+      return `<div class="co-item"><span>${escapeHtml(p.name)} × ${fmt(c.quantity)}</span><b>${money(p.price * c.quantity)}</b></div>`;
+    })
+    .join('');
+  $('#co-goods').textContent = money(total);
+  $('#co-fee').textContent = fee === 0 ? 'رایگان' : money(fee);
+  $('#co-grand').textContent = money(total + fee);
+  if (!count) return;
+}
+
+function showCheckoutPage() {
+  $$('.view').forEach((v) => v.classList.remove('active'));
+  $('#view-checkout').classList.add('active');
+  document.body.classList.remove('shop-mode');
+  setNavActive('');
+
+  if (lastOrder && !cart.length) {
+    $('#checkout-main').hidden = true;
+    $('#checkout-success').hidden = false;
+    window.scrollTo({ top: 0 });
+    return;
+  }
+  if (!cart.length) {
+    toast('سبد خرید شما خالی است', 'error');
+    location.hash = '#/';
+    return;
+  }
+  if (!currentUser) {
+    toast('برای تصفیه حساب ابتدا وارد حساب شوید', 'error');
+    openAuth('login', () => (location.hash = '#/checkout'));
+    location.hash = '#/';
+    return;
+  }
+  $('#checkout-main').hidden = false;
+  $('#checkout-success').hidden = true;
+  if (!$('#co-name').value) $('#co-name').value = currentUser.username;
+  renderCheckout();
+  window.scrollTo({ top: 0 });
+}
+
+$$('input[name="delivery"]').forEach((r) =>
+  r.addEventListener('change', () => renderCheckout())
+);
+$$('input[name="payment"]').forEach((r) =>
+  r.addEventListener('change', () => {
+    $('#card-fields').hidden = currentPayment() !== 'online';
+  })
+);
+
+/* قالب‌بندی ورودی‌های پرداخت */
+const onlyDigits = (v) => v.replace(/\D/g, '');
+$('#co-card').addEventListener('input', (e) => {
+  const d = onlyDigits(e.target.value).slice(0, 16);
+  e.target.value = d.replace(/(\d{4})(?=\d)/g, '$1 ');
+});
+$('#co-postal').addEventListener('input', (e) => {
+  e.target.value = onlyDigits(e.target.value).slice(0, 10);
+});
+$('#co-phone').addEventListener('input', (e) => {
+  e.target.value = onlyDigits(e.target.value).slice(0, 11);
+});
+$('#co-exp-m').addEventListener('input', (e) => {
+  e.target.value = onlyDigits(e.target.value).slice(0, 2);
+});
+$('#co-exp-y').addEventListener('input', (e) => {
+  e.target.value = onlyDigits(e.target.value).slice(0, 2);
+});
+$('#co-cvv').addEventListener('input', (e) => {
+  e.target.value = onlyDigits(e.target.value).slice(0, 4);
+});
+
+$('#co-submit').addEventListener('click', async () => {
+  if (!cart.length) return toast('سبد خرید خالی است', 'error');
+  const name = $('#co-name').value.trim();
+  const phone = $('#co-phone').value.trim();
+  const address = $('#co-address').value.trim();
+  const postal = $('#co-postal').value.trim();
+  const delivery = currentDelivery();
+  const payment = currentPayment();
+
+  if (name.length < 3) return toast('نام و نام خانوادگی را وارد کنید', 'error');
+  if (!/^09\d{9}$/.test(phone)) return toast('شماره موبایل معتبر وارد کنید (مثال: ۰۹۱۲۱۲۳۴۵۶۷)', 'error');
+  if (address.length < 10) return toast('آدرس کامل را وارد کنید', 'error');
+  if (!/^\d{10}$/.test(postal)) return toast('کد پستی باید ۱۰ رقم باشد', 'error');
+
+  const checkout = {
+    phone,
+    address,
+    city: $('#co-city').value.trim(),
+    postalCode: postal,
+    delivery,
+    deliveryTime: $('#co-time').value,
+    payment,
+    cardLast4: '',
+  };
+
+  if (payment === 'online') {
+    const card = onlyDigits($('#co-card').value);
+    const m = $('#co-exp-m').value;
+    const y = $('#co-exp-y').value;
+    const cvv = $('#co-cvv').value;
+    if (card.length !== 16) return toast('شماره کارت باید ۱۶ رقم باشد', 'error');
+    const mm = Number(m);
+    if (!(mm >= 1 && mm <= 12)) return toast('ماه انقضا بین ۱ تا ۱۲ است', 'error');
+    if (y.length !== 2) return toast('سال انقضا را وارد کنید', 'error');
+    if (cvv.length < 3) return toast('کد CVV2 را وارد کنید', 'error');
+    checkout.cardLast4 = card.slice(-4);
+  }
+
+  try {
+    const inv = await api('/api/invoices', 'POST', {
+      items: cart.map((c) => ({ productId: c.productId, quantity: c.quantity })),
+      customer: name,
+      type: 'buyer',
+      checkout,
+    });
+    const { total } = cartTotals();
+    const fee = DELIVERY_FEE[delivery];
+    lastOrder = { id: inv.id, total: total + fee, delivery, deliveryTime: checkout.deliveryTime };
+    cart.length = 0;
+    renderCart();
+    $('#checkout-main').hidden = true;
+    $('#checkout-success').hidden = false;
+    $('#success-line').innerHTML = `سفارش شماره <b>${fmt(inv.id)}</b> با مبلغ <b>${money(total + fee)}</b> ثبت شد.`;
+    $('#success-sub').textContent = `روش تحویل: ${DELIVERY_LABEL[delivery]} · بازهٔ ${checkout.deliveryTime} — کالاها به‌زودی بسته‌بندی و ارسال می‌شوند.`;
+    window.scrollTo({ top: 0 });
+    toast('سفارش با موفقیت ثبت شد');
+    await loadState();
+  } catch (e) {
+    toast(e.message, 'error');
+  }
+});
+
+$('#success-home').addEventListener('click', () => {
+  lastOrder = null;
+  location.hash = '#/';
+});
 
 $$('.sub-btn').forEach((b) =>
   b.addEventListener('click', () => {
@@ -625,6 +830,16 @@ function renderInvoices() {
             )
             .join('')}
         </div>
+        ${
+          inv.shipping
+            ? `<div class="inv-ship">
+                گیرنده: ${escapeHtml(inv.customer)} · ${escapeHtml(inv.shipping.phone)}<br />
+                نشانی: ${escapeHtml(inv.shipping.address)}${inv.shipping.city ? '، ' + escapeHtml(inv.shipping.city) : ''} — کد پستی ${escapeHtml(inv.shipping.postalCode)}<br />
+                تحویل: ${DELIVERY_LABEL[inv.shipping.delivery] || ''} · ${escapeHtml(inv.shipping.deliveryTime || '')} ·
+                پرداخت: ${inv.shipping.payment === 'online' ? `اینترنتی (کارت ‪‎•••• ${escapeHtml(inv.shipping.cardLast4 || '')}‬)` : 'در محل تحویل'}
+              </div>`
+            : ''
+        }
       </div>`;
     })
     .join('');
@@ -670,7 +885,7 @@ async function renderStats() {
 }
 
 /* ---------------- فروشگاه آنلاین ---------------- */
-const shop = { q: '', category: 'all', min: null, max: null, sort: 'new', inStock: false };
+const shop = { category: 'all', min: null, max: null, sort: 'new', inStock: false };
 
 function renderShopCats() {
   const box = $('#shop-cats');
@@ -693,9 +908,7 @@ function renderShopCats() {
 }
 
 function filteredProducts() {
-  const q = shop.q.trim().toLowerCase();
   const list = state.products.filter((p) => {
-    if (q && !(p.name.toLowerCase().includes(q) || (p.description || '').toLowerCase().includes(q))) return false;
     if (shop.category !== 'all' && p.categoryId !== shop.category) return false;
     if (shop.min != null && p.price < shop.min) return false;
     if (shop.max != null && p.price > shop.max) return false;
@@ -717,44 +930,38 @@ function thumbHtml(p) {
   return `<div class="p-thumb">${catIcon(catName(p.categoryId))}</div>`;
 }
 
+function productCard(p) {
+  const out = p.quantity <= 0;
+  const sold = soldMap[p.id] || 0;
+  return `<article class="product-card" onclick="location.hash='#/product/${p.id}'">
+    ${thumbHtml(p)}
+    <div class="p-body">
+      <span class="p-cat">${escapeHtml(catName(p.categoryId))}</span>
+      <div class="p-name">${escapeHtml(p.name)}</div>
+      <div class="p-desc">${escapeHtml(p.description || '')}</div>
+      <div class="p-meta">
+        <span>${out ? '<span class="badge red">ناموجود</span>' : '<span class="badge green">موجود</span>'}</span>
+        <span>${sold > 0 ? `${fmt(sold)} فروش` : ''}</span>
+      </div>
+      <div class="p-price">${money(p.price)}</div>
+      <button class="btn primary full" ${out ? 'disabled' : ''} onclick="event.stopPropagation();addToCart('${p.id}')">
+        ${out ? 'ناموجود' : 'افزودن به سبد'}
+      </button>
+    </div>
+  </article>`;
+}
+
 function renderShop() {
   const list = filteredProducts();
-  $('#shop-grid').innerHTML = list
-    .map((p) => {
-      const out = p.quantity <= 0;
-      const sold = soldMap[p.id] || 0;
-      return `<article class="product-card" onclick="location.hash='#/product/${p.id}'">
-        ${thumbHtml(p)}
-        <div class="p-body">
-          <span class="p-cat">${escapeHtml(catName(p.categoryId))}</span>
-          <div class="p-name">${escapeHtml(p.name)}</div>
-          <div class="p-desc">${escapeHtml(p.description || '')}</div>
-          <div class="p-meta">
-            <span>${out ? '<span class="badge red">ناموجود</span>' : '<span class="badge green">موجود</span>'}</span>
-            <span>${sold > 0 ? `${fmt(sold)} فروش` : ''}</span>
-          </div>
-          <div class="p-price">${money(p.price)}</div>
-          <button class="btn gold full" ${out ? 'disabled' : ''} onclick="event.stopPropagation();addToCart('${p.id}')">
-            ${out ? 'ناموجود' : 'افزودن به سبد'}
-          </button>
-        </div>
-      </article>`;
-    })
-    .join('');
+  $('#shop-grid').innerHTML = list.map(productCard).join('');
   $('#results-count').textContent = `${fmt(list.length)} محصول یافت شد`;
   $('#shop-empty').hidden = list.length > 0;
 
-  // شمارنده فقط وقتی عبارتی جستجو یا فیلتری فعال باشد نمایش داده می‌شود
-  const hasQuery =
-    shop.q.trim() !== '' ||
-    shop.category !== 'all' ||
-    shop.min != null ||
-    shop.max != null ||
-    shop.inStock;
-  $('.results-head').hidden = !hasQuery;
+  // شمارنده فقط وقتی فیلتری فعال باشد نمایش داده می‌شود
+  const hasFilter = shop.category !== 'all' || shop.min != null || shop.max != null || shop.inStock;
+  $('.results-head').hidden = !hasFilter;
 
   const activeBits = [];
-  if (shop.q) activeBits.push(`جستجو: «${shop.q}»`);
   if (shop.category !== 'all') activeBits.push(`دسته: ${catName(shop.category)}`);
   if (shop.min != null || shop.max != null)
     activeBits.push(`قیمت: ${shop.min != null ? fmt(shop.min) : '۰'} تا ${shop.max != null ? fmt(shop.max) : '∞'} تومان`);
@@ -764,9 +971,11 @@ function renderShop() {
     : 'فیلتری فعال نیست';
 }
 
-$('#shop-search').addEventListener('input', (e) => {
-  shop.q = e.target.value;
-  renderShop();
+/* جستجو از صفحه اصلی → صفحه جستجو */
+$('#shop-search-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const q = $('#shop-search').value.trim();
+  location.hash = '#/search?q=' + encodeURIComponent(q);
 });
 $('#shop-sort').addEventListener('change', (e) => {
   shop.sort = e.target.value;
@@ -785,7 +994,7 @@ $('#price-apply').addEventListener('click', () => {
   renderShop();
 });
 $('#shop-reset').addEventListener('click', () => {
-  Object.assign(shop, { q: '', category: 'all', min: null, max: null, sort: 'new', inStock: false });
+  Object.assign(shop, { category: 'all', min: null, max: null, sort: 'new', inStock: false });
   $('#shop-search').value = '';
   $('#shop-sort').value = 'new';
   $('#shop-instock').checked = false;
@@ -821,7 +1030,7 @@ function renderProductPage(p) {
       <div class="pp-price">${money(p.price)}</div>
       <div class="pp-actions">
         <input type="number" id="pp-qty" min="1" value="1" />
-        <button class="btn gold" ${out ? 'disabled' : ''} onclick="addToCart('${p.id}', Number(document.getElementById('pp-qty').value))">
+        <button class="btn primary big" ${out ? 'disabled' : ''} onclick="addToCart('${p.id}', Number(document.getElementById('pp-qty').value))">
           ${out ? 'ناموجود' : 'افزودن به سبد خرید'}
         </button>
       </div>
@@ -948,43 +1157,16 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-async function doCheckout() {
-  if (!cart.length) return toast('سبد خرید خالی است', 'error');
-  try {
-    const inv = await api('/api/invoices', 'POST', {
-      items: cart.map((c) => ({ productId: c.productId, quantity: c.quantity })),
-      customer: $('#buyer-name').value || currentUser?.username || 'سفارش آنلاین',
-      type: 'buyer',
-    });
-    cart.length = 0;
-    $('#buyer-name').value = '';
-    renderCart();
-    closeCart();
-    toast(`سفارش #${fmt(inv.id)} ثبت شد — مبلغ ${money(inv.total)}`);
-    await loadState();
-  } catch (e) {
-    toast(e.message, 'error');
-  }
-}
-
 $('#checkout').addEventListener('click', () => {
-  if (!currentUser) {
-    toast('برای ثبت سفارش ابتدا وارد حساب شوید', 'error');
-    closeCart();
-    openAuth('login', () => {
-      openCart();
-      doCheckout();
-    });
-    return;
-  }
-  doCheckout();
+  closeCart();
+  location.hash = '#/checkout';
 });
 
 /* ---------------- شروع ---------------- */
 (async function init() {
   // آیکون‌های آمار و رتبه‌بندی
   $$('[data-ic]').forEach((el) => (el.innerHTML = ICONS[el.dataset.ic] || ''));
-  applyTheme(document.documentElement.dataset.theme || 'dark');
+  applyTheme(document.documentElement.dataset.theme || 'light');
   await refreshAuth();
   await loadState();
   route();

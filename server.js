@@ -6,13 +6,15 @@ const crypto = require('crypto');
 const PORT = process.env.PORT || 3000;
 const DATA_DIR = path.join(__dirname, 'data');
 const DATA_FILE = path.join(DATA_DIR, 'db.json');
-const FONT_DIR = path.join(__dirname, 'node_modules', '@fontsource', 'vazirmatn', 'files');
+const FONT_NOTO = path.join(__dirname, 'node_modules', '@fontsource', 'noto-naskh-arabic');
+const FONT_PLAYFAIR = path.join(__dirname, 'node_modules', '@fontsource', 'playfair-display');
 
 const app = express();
 app.use(express.json({ limit: '8mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
-// فونت وزیرمتن
-app.use('/fonts', express.static(FONT_DIR));
+// فونت‌های Serif
+app.use('/f/noto', express.static(FONT_NOTO));
+app.use('/f/playfair', express.static(FONT_PLAYFAIR));
 
 /* ---------------- ابزار ---------------- */
 
@@ -431,7 +433,36 @@ app.delete('/api/products/:id', requireSeller, (req, res) => {
 
 /* ---------------- فاکتور ---------------- */
 
-function createInvoice(db, { items, customer, type }, user) {
+const DELIVERY_FEES = { courier: 89000, post: 45000, pickup: 0 };
+
+function validateCheckout(c) {
+  const phone = String((c && c.phone) || '').trim();
+  const address = String((c && c.address) || '').trim();
+  const postalCode = String((c && c.postalCode) || '').trim();
+  const delivery = String((c && c.delivery) || '').trim();
+  const payment = String((c && c.payment) || 'online').trim();
+  if (!/^09\d{9}$/.test(phone)) throw { status: 400, error: 'شماره موبایل معتبر وارد کنید (مثال: ۰۹۱۲۱۲۳۴۵۶۷)' };
+  if (address.length < 10) throw { status: 400, error: 'آدرس کامل را وارد کنید' };
+  if (!/^\d{10}$/.test(postalCode)) throw { status: 400, error: 'کد پستی باید ۱۰ رقم باشد' };
+  if (!(delivery in DELIVERY_FEES)) throw { status: 400, error: 'روش تحویل را انتخاب کنید' };
+  if (payment !== 'online' && payment !== 'cash') throw { status: 400, error: 'روش پرداخت نامعتبر است' };
+  const cardLast4 = String((c && c.cardLast4) || '').trim();
+  if (payment === 'online' && !/^\d{4}$/.test(cardLast4))
+    throw { status: 400, error: 'شماره کارت معتبر وارد کنید (۱۶ رقم)' };
+  return {
+    phone,
+    address,
+    city: String((c && c.city) || '').trim(),
+    postalCode,
+    delivery,
+    deliveryTime: String((c && c.deliveryTime) || '').trim(),
+    deliveryFee: DELIVERY_FEES[delivery],
+    payment,
+    cardLast4: payment === 'online' ? cardLast4 : null,
+  };
+}
+
+function createInvoice(db, { items, customer, type, checkout }, user) {
   if (!Array.isArray(items) || items.length === 0) {
     throw { status: 400, error: 'حداقل یک محصول به فاکتور اضافه کنید' };
   }
@@ -473,7 +504,9 @@ function createInvoice(db, { items, customer, type }, user) {
     total,
     cost,
     profit: total - cost,
+    shipping: null,
   };
+  if (invoice.type === 'buyer') invoice.shipping = validateCheckout(checkout);
   db.invoices.unshift(invoice);
   return invoice;
 }
