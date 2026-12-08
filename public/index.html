@@ -26,6 +26,7 @@
     <nav class="main-nav">
       <button class="nav-btn active" data-nav="shop">فروشگاه</button>
       <button class="nav-btn" data-nav="seller" id="nav-seller" hidden>پنل فروشنده</button>
+      <button class="nav-btn" data-nav="orders" id="nav-orders" hidden>سفارش‌های من</button>
     </nav>
     <div class="top-actions">
       <button class="theme-switch" id="theme-toggle" title="تغییر حالت روشن/تاریک">
@@ -213,6 +214,13 @@
       <p class="success-sub" id="success-sub"></p>
       <button class="btn primary" id="success-home">بازگشت به فروشگاه</button>
     </div>
+  </main>
+
+  <!-- ================= سفارش‌های من ================= -->
+  <main id="view-orders" class="view">
+    <div class="page-head"><h2>سفارش‌های من</h2></div>
+    <div id="orders-list" class="invoice-list"></div>
+    <div id="orders-empty" class="empty" hidden>هنوز سفارشی ثبت نکرده‌اید.</div>
   </main>
 
   <!-- ================= پنل فروشنده ================= -->
@@ -492,10 +500,6 @@
         </label>
         <button class="btn primary full" type="submit" id="auth-submit">ورود</button>
       </form>
-      <div class="auth-hint">
-        اکانت‌های نمونه: <code>seller / 1234</code> (فروشنده) و <code>buyer / 1234</code> (خریدار)
-        <br />تنها یک اکانت فروشنده از پیش تعیین شده است و امکان ساخت اکانت فروشنده وجود ندارد.
-      </div>
     </div>
   </div>
 

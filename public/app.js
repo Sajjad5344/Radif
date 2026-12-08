@@ -1,6 +1,6 @@
 /* ردیف — اسکریپت اصلی سایت فروشگاه */
 
-const state = { categories: [], products: [], invoices: [], sellers: [] };
+const state = { categories: [], products: [], invoices: [], sellers: [], myInvoices: [] };
 const cart = [];
 let draftInvoice = [];
 const soldMap = {};
@@ -98,6 +98,7 @@ async function loadState() {
   state.products = data.products;
   state.invoices = data.invoices;
   state.sellers = data.sellers || [];
+  state.myInvoices = data.myInvoices || [];
 
   for (const k of Object.keys(soldMap)) delete soldMap[k];
   for (const inv of state.invoices) {
@@ -123,6 +124,7 @@ async function refreshAuth() {
 function renderAll() {
   renderAuthUI();
   renderProductTable();
+  renderMyOrders();
   renderCategories();
   renderInvoiceProductSelect();
   renderInvoiceDraft();
@@ -191,6 +193,19 @@ function route() {
   if (h.startsWith('#/product/')) return showProductPage(h.slice('#/product/'.length));
   if (h.startsWith('#/search')) return showSearchPage(h);
   if (h.startsWith('#/checkout')) return showCheckoutPage();
+  if (h === '#/orders') {
+    if (!currentUser || isSeller()) {
+      location.hash = '#/';
+      return;
+    }
+    $$('.view').forEach((v) => v.classList.remove('active'));
+    $('#view-orders').classList.add('active');
+    document.body.classList.remove('shop-mode');
+    setNavActive('orders');
+    renderMyOrders();
+    window.scrollTo({ top: 0 });
+    return;
+  }
   if (h === '#/seller') {
     if (!currentUser || !isSeller()) {
       location.hash = '#/';
@@ -211,6 +226,7 @@ window.addEventListener('hashchange', route);
 $$('.nav-btn').forEach((b) =>
   b.addEventListener('click', () => {
     if (b.dataset.nav === 'seller') navigateSeller();
+    else if (b.dataset.nav === 'orders') location.hash = '#/orders';
     else location.hash = '#/';
   })
 );
@@ -412,6 +428,7 @@ $$('.sub-btn').forEach((b) =>
 /* ---------------- حساب کاربری ---------------- */
 function renderAuthUI() {
   $('#nav-seller').hidden = !isSeller();
+  $('#nav-orders').hidden = !(currentUser && !isSeller());
   $('#auth-box').hidden = !!currentUser;
   $('#user-box').hidden = !currentUser;
   if (currentUser) {
@@ -645,7 +662,7 @@ $('#product-form').addEventListener('submit', async (e) => {
     return toast('قیمت فروش نامعتبر است (حداکثر ۱٬۰۰۰٬۰۰۰٬۰۰۰ تومان)', 'error');
   if (!Number.isInteger(quantity) || quantity < 0 || quantity > 100000)
     return toast('موجودی باید عدد صحیح بین ۰ تا ۱۰۰۰۰۰ باشد', 'error');
-  if (price < purchasePrice) toast('هشدار: قیمت فروش کمتر از قیمت خرید است', 'error');
+  if (price < purchasePrice && !confirm('هشدار: قیمت فروش کمتر از قیمت خرید است. آیا مطمئن هستید ثبت شود؟')) return;
   const body = {
     name,
     description,
@@ -878,7 +895,7 @@ async function renderStats() {
   $('#stat-cards').innerHTML = alertHtml + `
     <div class="stat-card"><div class="label">مجموع فروش</div><div class="value blue">${money(stats.totalSales)}</div><div class="sub">${fmt(stats.invoiceCount)} فاکتور · ${fmt(stats.itemsSold)} قلم فروش</div></div>
     <div class="stat-card"><div class="label">مقدار خرید (بهای کالای فروخته‌شده)</div><div class="value amber">${money(stats.totalCost)}</div><div class="sub">بهای تمام‌شده اجناس فروخته‌شده</div></div>
-    <div class="stat-card"><div class="label">سود خالص</div><div class="value green">${money(stats.totalProfit)}</div><div class="sub">مجموع فروش (با حمل) منهای مجموع خرید</div></div>
+    <div class="stat-card"><div class="label">سود خالص</div><div class="value green">${money(stats.totalProfit)}</div><div class="sub">حاشیهٔ سود کالاها — بدون هزینهٔ ارسال</div></div>
     <div class="stat-card"><div class="label">ارزش موجودی انبار</div><div class="value">${money(stats.inventoryValue)}</div><div class="sub">به قیمت خرید · ${fmt(stats.productCount)} محصول</div></div>
     <div class="stat-card"><div class="label">کالاهای کم‌موجودی</div><div class="value ${stats.lowStock > 0 ? 'red' : ''}">${fmt(stats.lowStock)}</div><div class="sub">موجودی ${fmt(th)} یا کمتر</div></div>
   `;
@@ -1016,6 +1033,45 @@ window.printInvoice = (id) => {
     </div>`;
   window.print();
 };
+
+/* ---------------- سفارش‌های من (خریدار) ---------------- */
+function renderMyOrders() {
+  const box = $('#orders-list');
+  const empty = $('#orders-empty');
+  if (!box) return;
+  const list = (state.myInvoices || []).slice().sort((x, y) => y.id - x.id);
+  empty.hidden = list.length > 0;
+  box.innerHTML = list
+    .map((inv) => {
+      const d = new Date(inv.date).toLocaleString('fa-IR');
+      const fee = inv.deliveryFee != null ? inv.deliveryFee : (inv.shipping ? inv.shipping.deliveryFee || 0 : 0);
+      return `<div class="inv-card">
+        <div class="inv-head">
+          <span class="no">سفارش #${fmt(inv.id)}</span>
+          <span class="badge blue">ثبت شد</span>
+          <span class="date">${d}</span>
+          <span class="money">
+            <span>کالاها: <b>${money(inv.goodsTotal != null ? inv.goodsTotal : inv.total - fee)}</b></span>
+            <span>ارسال: <b>${fee ? money(fee) : 'رایگان'}</b></span>
+            <span>پرداختی: <b>${money(inv.total)}</b></span>
+          </span>
+        </div>
+        <div class="inv-items">
+          ${inv.items.map((it) => `<span>• ${escapeHtml(it.name)} × <b>${fmt(it.quantity)}</b> = <b>${money(it.total)}</b></span>`).join('')}
+        </div>
+        ${
+          inv.shipping
+            ? `<div class="inv-ship">
+                گیرنده: ${escapeHtml(inv.customer)} · ${escapeHtml(inv.shipping.phone)}<br />
+                نشانی: ${escapeHtml(inv.shipping.address || '—')}${inv.shipping.city ? '، ' + escapeHtml(inv.shipping.city) : ''} — کد پستی ${escapeHtml(inv.shipping.postalCode || '—')}<br />
+                تحویل: ${DELIVERY_LABEL[inv.shipping.delivery] || ''} · ${escapeHtml(inv.shipping.deliveryTime || '')} · پرداخت: در محل تحویل
+              </div>`
+            : ''
+        }
+      </div>`;
+    })
+    .join('');
+}
 
 /* ---------------- فروشگاه آنلاین ---------------- */
 const shop = { category: 'all', min: null, max: null, sort: 'new', inStock: false };

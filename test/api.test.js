@@ -126,7 +126,10 @@ test('سفارش: ارقام فارسی + هزینه حمل در جمع کل', a
   const inv = seller.data.invoices.find((x) => x.id === r.data.invoiceId);
   assert.ok(inv, 'فاکتور باید برای فروشنده دیده شود');
   assert.equal(inv.total, p.price + 89000);
-  assert.equal(inv.profit, inv.total - inv.cost);
+  // سود = حاشیهٔ کالاها؛ ارسال جزو سود نیست
+  assert.equal(inv.profit, inv.goodsTotal - inv.cost);
+  assert.equal(inv.deliveryFee, 89000);
+  assert.equal(inv.total, inv.goodsTotal + inv.deliveryFee);
   assert.equal(inv.shipping.deliveryFee, 89000);
   assert.equal(inv.shipping.phone, '۰۹۱۲۱۲۳۴۵۶۷');
 });
@@ -156,6 +159,61 @@ test('موجودی کسر می‌شود و سفارش بدون ورود رد م�
 
   const over = await j('POST', '/api/orders/checkout', { items: [{ id: p.id, quantity: 999999 }], checkout: { phone: '09121234567', delivery: 'pickup' } }, buyerToken);
   assert.equal(over.status, 400);
+});
+
+test('دو سطر با یک شناسه از سقف موجودی رد نمی‌شوند (ادغام قبل از بررسی)', async () => {
+  const { saveDB } = require('../lib/db');
+  let db = loadDB();
+  const p = db.products.find((x) => x.quantity === 1) || db.products[0];
+  p.quantity = 1;
+  saveDB(db);
+
+  // خریدار: دو سطر × ۱ عدد از موجودی ۱ → باید رد شود
+  const dup = await j('POST', '/api/orders/checkout', {
+    items: [
+      { id: p.id, quantity: 1 },
+      { id: p.id, quantity: 1 },
+    ],
+    checkout: { phone: '09121234567', delivery: 'pickup' },
+  }, buyerToken);
+  assert.equal(dup.status, 400);
+  assert.equal(loadDB().products.find((x) => x.id === p.id).quantity, 1, 'موجودی نباید منفی شود');
+
+  // فروشنده هم همین‌طور
+  const dupSeller = await j('POST', '/api/invoices', {
+    items: [
+      { productId: p.id, quantity: 1 },
+      { productId: p.id, quantity: 1 },
+    ],
+  }, sellerToken);
+  assert.equal(dupSeller.status, 400);
+  assert.equal(loadDB().products.find((x) => x.id === p.id).quantity, 1);
+
+  // حالت درست: دو سطر از یک محصول با موجودی کافی → ادغام و ثبت با تعداد جمع
+  db = loadDB();
+  db.products.find((x) => x.id === p.id).quantity = 5;
+  saveDB(db);
+  const ok = await j('POST', '/api/orders/checkout', {
+    items: [
+      { id: p.id, quantity: 2 },
+      { id: p.id, quantity: 3 },
+    ],
+    checkout: { phone: '09121234567', delivery: 'pickup' },
+  }, buyerToken);
+  assert.equal(ok.status, 201);
+  assert.equal(loadDB().products.find((x) => x.id === p.id).quantity, 0, '۲+۳ از موجودی ۵ کسر شود');
+});
+
+test('state خریدار فقط سفارش‌های خودش را دارد', async () => {
+  const r = await j('GET', '/api/state', null, buyerToken);
+  assert.equal(r.status, 200);
+  assert.ok(Array.isArray(r.data.myInvoices));
+  assert.ok(r.data.myInvoices.length >= 1, 'سفارش خریدار در myInvoices');
+  for (const inv of r.data.myInvoices) assert.equal(inv.userId, r.data.user.id);
+  // فاکتورهای فروشنده (حضوری) نباید دیده شود
+  assert.ok(!r.data.myInvoices.some((i) => i.type === 'seller'));
+  const guest = await j('GET', '/api/state');
+  assert.deepEqual(guest.data.myInvoices, []);
 });
 
 test('آستانه کم‌موجودی قابل تنظیم است', async () => {

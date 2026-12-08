@@ -14,7 +14,10 @@ const db = {
       id: 1, type: 'buyer', date: new Date().toISOString(), status: undefined,
       items: [{ productId: 'p1', quantity: 2, total: 200000, cost: 120000 }],
       total: 200000 + 89000, // جمع کل شامل حمل
-      cost: 120000, profit: 200000 + 89000 - 120000,
+      goodsTotal: 200000,
+      deliveryFee: 89000,
+      cost: 120000,
+      profit: 200000 - 120000, // سود فقط از کالا — ارسال جزو سود نیست
     },
     {
       id: 2, type: 'seller', date: new Date().toISOString(), status: undefined,
@@ -31,7 +34,7 @@ test('آمار سراسری: جمع درآمد/سود شامل حمل است', (
   assert.equal(s.itemsSold, 3);
   assert.equal(s.totalSales, 289000 + 50000); // ۲۸۹٬۰۰۰ (شامل حمل) + ۵۰٬۰۰۰
   assert.equal(s.totalCost, 150000);
-  assert.equal(s.totalProfit, (289000 - 120000) + 20000);
+  assert.equal(s.totalProfit, (200000 - 120000) + 20000); // سود کالایی، بدون ارسال
   assert.equal(s.inventoryValue, 3 * 1000 + 20 * 2000); // بهای خرید موجودی
 });
 

@@ -1,9 +1,19 @@
-/* تست دود مرورگری (jsdom): بارگذاری بدون خطا، جستجوی خراب، تصفیه حساب، پنل فروشنده */
-const { test, before } = require('node:test');
+/* تست دود مرورگری (jsdom): بارگذاری بدون خطا، جستجوی خراب، تصفیه حساب، پنل فروشنده
+   — اپ داخل خود تست روی پورت تصادفی بالا می‌آید؛ وابستگی به سرور از پیش اجراشده ندارد */
+const { test, before, after } = require('node:test');
 const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 const { JSDOM, VirtualConsole } = require('jsdom');
 
-const BASE = 'http://localhost:3000';
+// دادهٔ موقت، قبل از لود ماژول‌ها
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'radif-smoke-'));
+process.env.DATA_DIR = tmp;
+const { createApp } = require('../lib/app');
+
+let server;
+let BASE;
 
 async function login(username, password) {
   const r = await fetch(BASE + '/api/auth/login', {
@@ -49,8 +59,18 @@ let buyerToken;
 let sellerToken;
 
 before(async () => {
+  const app = createApp();
+  await new Promise((resolve) => {
+    server = app.listen(0, '127.0.0.1', resolve);
+  });
+  BASE = 'http://127.0.0.1:' + server.address().port;
   buyerToken = await login('buyer', '1234');
   sellerToken = await login('seller', '1234');
+});
+
+after(() => {
+  server.close();
+  fs.rmSync(tmp, { recursive: true, force: true });
 });
 
 test('بارگذاری صفحه بدون خطای JS + تم پیش‌فرض تاریک + بدون فونت Serif', async () => {
@@ -128,6 +148,14 @@ test('فرم تصفیه: بدون کارت/درگاه، تحویل حضوری ب
   assert.equal(errors.length, 0, 'JS errors: ' + errors.join(' | '));
   assert.equal(doc.getElementById('checkout-success').hidden, false, 'success shown: ' + doc.getElementById('toast').textContent);
   assert.ok(doc.getElementById('success-line').textContent.includes('سفارش شماره'));
+
+  // سفارش‌های من: دکمه در نوار بالا و نمایش سفارش ثبت‌شده
+  assert.equal(doc.getElementById('nav-orders').hidden, false, 'orders nav visible for buyer');
+  w.location.hash = '#/orders';
+  await new Promise((r) => setTimeout(r, 200));
+  assert.ok(doc.getElementById('view-orders').classList.contains('active'), 'orders view active');
+  assert.ok(doc.querySelectorAll('#orders-list .inv-card').length >= 1, 'my order listed');
+  assert.equal(errors.length, 0, 'JS errors after orders: ' + errors.join(' | '));
   dom.window.close();
 });
 
