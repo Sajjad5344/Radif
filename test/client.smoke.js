@@ -77,8 +77,8 @@ test('بارگذاری صفحه بدون خطای JS + تم پیش‌فرض تا
   const { dom, errors } = await makeDom('', buyerToken);
   const doc = dom.window.document;
   assert.equal(errors.length, 0, 'JS errors: ' + errors.join(' | '));
-  assert.equal(doc.documentElement.dataset.theme, 'dark');
-  assert.equal(doc.getElementById('ts-label').textContent, 'حالت تاریک');
+  assert.equal(doc.documentElement.dataset.theme, 'light');
+  assert.equal(doc.getElementById('ts-label').textContent, 'حالت روشن');
   assert.ok(doc.querySelectorAll('#shop-grid .product-card').length > 0, 'cards rendered');
   assert.equal(doc.querySelector('link[href*="playfair"]'), null);
   assert.equal(doc.querySelector('link[href*="noto"]'), null);

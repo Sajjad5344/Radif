@@ -131,7 +131,7 @@ test('سفارش: ارقام فارسی + هزینه حمل در جمع کل', a
   assert.equal(inv.deliveryFee, 89000);
   assert.equal(inv.total, inv.goodsTotal + inv.deliveryFee);
   assert.equal(inv.shipping.deliveryFee, 89000);
-  assert.equal(inv.shipping.phone, '۰۹۱۲۱۲۳۴۵۶۷');
+  assert.equal(inv.shipping.phone, '09121234567'); // نرمال‌شده به لاتین قبل از ذخیره
 });
 
 test('سفارش تحویل حضوری بدون نشانی', async () => {
@@ -204,16 +204,94 @@ test('دو سطر با یک شناسه از سقف موجودی رد نمی‌ش
   assert.equal(loadDB().products.find((x) => x.id === p.id).quantity, 0, '۲+۳ از موجودی ۵ کسر شود');
 });
 
-test('state خریدار فقط سفارش‌های خودش را دارد', async () => {
+test('state خریدار فقط سفارش‌های خودش را دارد و بدون اطلاعات تجاری', async () => {
   const r = await j('GET', '/api/state', null, buyerToken);
   assert.equal(r.status, 200);
   assert.ok(Array.isArray(r.data.myInvoices));
   assert.ok(r.data.myInvoices.length >= 1, 'سفارش خریدار در myInvoices');
-  for (const inv of r.data.myInvoices) assert.equal(inv.userId, r.data.user.id);
-  // فاکتورهای فروشنده (حضوری) نباید دیده شود
   assert.ok(!r.data.myInvoices.some((i) => i.type === 'seller'));
   const guest = await j('GET', '/api/state');
   assert.deepEqual(guest.data.myInvoices, []);
+
+  for (const inv of r.data.myInvoices) {
+    // حذف فیلدهای تجاری از سطح فاکتور
+    assert.ok(!('cost' in inv), 'cost نباید ارسال شود');
+    assert.ok(!('profit' in inv), 'profit نباید ارسال شود');
+    assert.ok(!('userId' in inv), 'userId نباید ارسال شود');
+    for (const it of inv.items) {
+      assert.ok(!('purchasePrice' in it), 'purchasePrice آیتم نباید ارسال شود');
+      assert.ok(!('cost' in it), 'cost آیتم نباید ارسال شود');
+      assert.ok(!('profit' in it), 'profit آیتم نباید ارسال شود');
+      assert.ok('name' in it && 'price' in it && 'quantity' in it && 'total' in it, 'فیلدهای مجاز باید بمانند');
+    }
+    assert.ok('shipping' in inv && 'deliveryFee' in inv && 'total' in inv);
+  }
+  // خریدار در Network نباید بفهمد فروشنده هر کالا را چند خریده — ولی فاکتور فروشنده (کامل) فقط دست فروشنده است
+  const sellerState = await j('GET', '/api/state', null, sellerToken);
+  const anyFull = sellerState.data.invoices.find((i) => i.items.some((x) => 'purchasePrice' in x));
+  assert.ok(anyFull, 'فاکتور فروشنده کامل می‌ماند');
+});
+
+test('سفارش با کد پستی لاتین معمولی (بدون صفر) ثبت می‌شود', async () => {
+  const db = loadDB();
+  const p = db.products.find((x) => x.quantity > 0);
+  const r = await j('POST', '/api/orders/checkout', {
+    items: [{ id: p.id, quantity: 1 }],
+    checkout: {
+      phone: '09121234567',
+      address: 'تهران، خیابان آزادی، پلاک ۱۲',
+      city: 'تهران',
+      postalCode: '1519813436',
+      delivery: 'post',
+      deliveryTime: 'صبح ۹ تا ۱۲',
+    },
+  }, buyerToken);
+  assert.equal(r.status, 201, JSON.stringify(r.data));
+});
+
+test('گزارش وضعیت سفارش: فقط فروشنده و فقط با گذار مجاز', async () => {
+  const db = loadDB();
+  const p = db.products.find((x) => x.quantity > 0);
+  const r = await j('POST', '/api/orders/checkout', {
+    items: [{ id: p.id, quantity: 1 }],
+    checkout: {
+      phone: '09121234567',
+      address: 'تهران، خیابان آزادی، پلاک ۱۲',
+      city: 'تهران',
+      postalCode: '1519813436',
+      delivery: 'courier',
+      deliveryTime: 'asap',
+    },
+  }, buyerToken);
+  assert.equal(r.status, 201);
+  const id = r.data.id;
+  assert.equal(loadDB().invoices.find((x) => x.id === id).status, 'pending');
+
+  // خریدار و مهمان اجازهٔ تغییر ندارند
+  assert.equal((await j('PUT', `/api/orders/${id}/status`, { status: 'confirmed' }, buyerToken)).status, 403);
+  assert.equal((await j('PUT', `/api/orders/${id}/status`, { status: 'confirmed' })).status, 401);
+
+  // پرش از مرحله ممنوع
+  assert.equal((await j('PUT', `/api/orders/${id}/status`, { status: 'ready' }, sellerToken)).status, 400);
+
+  // زنجیرهٔ درست: تأیید → حاضر → تحویل پیک (سفارش پیکی)
+  const s1 = await j('PUT', `/api/orders/${id}/status`, { status: 'confirmed' }, sellerToken);
+  assert.equal(s1.status, 200);
+  assert.equal(s1.data.label, 'در حال آماده‌سازی');
+  const s2 = await j('PUT', `/api/orders/${id}/status`, { status: 'ready' }, sellerToken);
+  assert.equal(s2.status, 200);
+  const s3 = await j('PUT', `/api/orders/${id}/status`, { status: 'handed' }, sellerToken);
+  assert.equal(s3.status, 200);
+  assert.equal(s3.data.label, 'تحویل پیک شد');
+  assert.equal(loadDB().invoices.find((x) => x.id === id).status, 'handed');
+
+  // بعد از پایان، گذار جدید ممکن نیست
+  assert.equal((await j('PUT', `/api/orders/${id}/status`, { status: 'confirmed' }, sellerToken)).status, 400);
+
+  // وضعیت برای خریدار در myInvoices دیده می‌شود
+  const buyerState = await j('GET', '/api/state', null, buyerToken);
+  const mine = buyerState.data.myInvoices.find((x) => x.id === id);
+  assert.equal(mine.status, 'handed');
 });
 
 test('آستانه کم‌موجودی قابل تنظیم است', async () => {

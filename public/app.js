@@ -125,6 +125,7 @@ function renderAll() {
   renderAuthUI();
   renderProductTable();
   renderMyOrders();
+  renderOrdersMgmt();
   renderCategories();
   renderInvoiceProductSelect();
   renderInvoiceDraft();
@@ -422,6 +423,7 @@ $$('.sub-btn').forEach((b) =>
     $$('.page').forEach((p) => p.classList.remove('active'));
     $(`#page-${b.dataset.page}`).classList.add('active');
     if (b.dataset.page === 'stats') renderStats();
+    if (b.dataset.page === 'orders') renderOrdersMgmt();
   })
 );
 
@@ -1034,6 +1036,32 @@ window.printInvoice = (id) => {
   window.print();
 };
 
+/* ---------------- وضعیت سفارش ---------------- */
+const ORDER_STATUS = {
+  pending: 'در انتظار تأیید',
+  confirmed: 'در حال آماده‌سازی',
+  ready: 'سفارش حاضر است',
+  handed: 'تحویل پیک شد',
+  delivered: 'تحویل شد',
+};
+const ORDER_STEPS = ['ثبت سفارش', 'تأیید و آماده‌سازی', 'آماده تحویل', 'تحویل'];
+const orderStepIndex = (s) => (s === 'pending' ? 0 : s === 'confirmed' ? 1 : s === 'ready' ? 2 : 3);
+
+function orderStepper(status) {
+  const cur = orderStepIndex(status);
+  return `<div class="order-steps">
+    ${ORDER_STEPS.map((label, i) => {
+      const cls = i < cur ? 'done' : i === cur ? 'current' : '';
+      return `<span class="step ${cls}"><i></i>${escapeHtml(label)}</span>`;
+    }).join('<span class="step-line"></span>')}
+  </div>`;
+}
+
+function orderStatusBadge(status) {
+  const st = ORDER_STATUS[status] ? status : 'pending';
+  return `<span class="status-badge s-${st}">${ORDER_STATUS[st]}</span>`;
+}
+
 /* ---------------- سفارش‌های من (خریدار) ---------------- */
 function renderMyOrders() {
   const box = $('#orders-list');
@@ -1048,7 +1076,7 @@ function renderMyOrders() {
       return `<div class="inv-card">
         <div class="inv-head">
           <span class="no">سفارش #${fmt(inv.id)}</span>
-          <span class="badge blue">ثبت شد</span>
+          ${orderStatusBadge(inv.status)}
           <span class="date">${d}</span>
           <span class="money">
             <span>کالاها: <b>${money(inv.goodsTotal != null ? inv.goodsTotal : inv.total - fee)}</b></span>
@@ -1056,6 +1084,7 @@ function renderMyOrders() {
             <span>پرداختی: <b>${money(inv.total)}</b></span>
           </span>
         </div>
+        ${orderStepper(inv.status)}
         <div class="inv-items">
           ${inv.items.map((it) => `<span>• ${escapeHtml(it.name)} × <b>${fmt(it.quantity)}</b> = <b>${money(it.total)}</b></span>`).join('')}
         </div>
@@ -1068,6 +1097,60 @@ function renderMyOrders() {
               </div>`
             : ''
         }
+      </div>`;
+    })
+    .join('');
+}
+
+/* ---------------- مدیریت سفارش‌ها (فروشنده) ---------------- */
+window.setOrderStatus = async (id, status) => {
+  try {
+    const r = await api(`/api/orders/${id}/status`, 'PUT', { status });
+    toast(`سفارش #${fmt(id)}: ${r.label}`);
+    await loadState();
+  } catch (e) {
+    toast(e.message, 'error');
+  }
+};
+
+function renderOrdersMgmt() {
+  const box = $('#orders-mgmt-list');
+  const empty = $('#orders-mgmt-empty');
+  if (!box) return;
+  const list = state.invoices.filter((i) => i.type === 'buyer').slice().sort((x, y) => y.id - x.id);
+  empty.hidden = list.length > 0;
+  box.innerHTML = list
+    .map((inv) => {
+      const st = ORDER_STATUS[inv.status] ? inv.status : 'pending';
+      const actions = [];
+      if (st === 'pending') actions.push(['confirmed', 'تأیید سفارش']);
+      if (st === 'confirmed') actions.push(['ready', 'سفارش حاضر است']);
+      if (st === 'ready') {
+        const courier = inv.shipping && inv.shipping.delivery === 'courier';
+        actions.push(courier ? ['handed', 'تحویل پیک شد'] : ['delivered', 'تحویل شد']);
+      }
+      const d = new Date(inv.date).toLocaleString('fa-IR');
+      return `<div class="inv-card">
+        <div class="inv-head">
+          <span class="no">سفارش #${fmt(inv.id)}</span>
+          ${orderStatusBadge(st)}
+          <span class="date">${escapeHtml(inv.customer)} · ${d}</span>
+          <span class="money">
+            <span>مبلغ: <b>${money(inv.total)}</b></span>
+            <span>${inv.shipping ? escapeHtml(DELIVERY_LABEL[inv.shipping.delivery] || '') : ''}</span>
+          </span>
+        </div>
+        <div class="inv-items">
+          ${inv.items.map((it) => `<span>• ${escapeHtml(it.name)} × <b>${fmt(it.quantity)}</b> = <b>${money(it.total)}</b></span>`).join('')}
+        </div>
+        ${
+          inv.shipping
+            ? `<div class="inv-ship">موبایل: ${escapeHtml(inv.shipping.phone)} · نشانی: ${escapeHtml(inv.shipping.address || '—')}${inv.shipping.city ? '، ' + escapeHtml(inv.shipping.city) : ''} — کد پستی ${escapeHtml(inv.shipping.postalCode || '—')}</div>`
+            : ''
+        }
+        <div class="row-actions">
+          ${actions.map(([next, label]) => `<button class="btn primary small" onclick="setOrderStatus(${inv.id}, '${next}')">${label}</button>`).join('')}
+        </div>
       </div>`;
     })
     .join('');
@@ -1355,7 +1438,7 @@ $('#checkout').addEventListener('click', () => {
 (async function init() {
   // آیکون‌های آمار و رتبه‌بندی
   $$('[data-ic]').forEach((el) => (el.innerHTML = ICONS[el.dataset.ic] || ''));
-  applyTheme(document.documentElement.dataset.theme || 'dark');
+  applyTheme(document.documentElement.dataset.theme || 'light');
   await refreshAuth();
   await loadState();
   route();

@@ -24,6 +24,29 @@ test('موبایل/کد پستی لاتین هم پذیرفته می‌شود', 
   assert.equal(r.ok, true);
 });
 
+test('کد پستی لاتین معمولی ایران (بدون صفر ابتدایی) پذیرفته می‌شود', () => {
+  // ۱۵۱۹۸۱۳۴۳۶ کد پستی واقعی است — نباید «نامعتبر» شود
+  const r = validateCheckout(
+    { phone: '09121234567', address: 'تهران، خیابان آزادی، پلاک ۱۲', city: 'تهران', postalCode: '1519813436', delivery: 'courier', deliveryTime: 'asap' },
+    items
+  );
+  assert.equal(r.ok, true, r.errors && r.errors.join('، '));
+
+  // کد پستی فارسی همچنان کار می‌کند
+  const fa = validateCheckout(
+    { phone: '۰۹۱۲۱۲۳۴۵۶۷', address: 'تهران، خیابان آزادی، پلاک ۱۲', city: 'تهران', postalCode: '۱۵۱۹۸۱۳۴۳۶', delivery: 'courier', deliveryTime: 'asap' },
+    items
+  );
+  assert.equal(fa.ok, true);
+
+  // ۹ رقمی نامعتبر می‌ماند
+  const short = validateCheckout(
+    { phone: '09121234567', address: 'تهران، خیابان آزادی، پلاک ۱۲', city: 'تهران', postalCode: '151981343', delivery: 'courier' },
+    items
+  );
+  assert.equal(short.ok, false);
+});
+
 test('موبایل نامعتبر رد می‌شود', () => {
   const r = validateCheckout({ phone: '12345', address: 'تهران خیابان آزادی پلاک ۱۲', city: 'تهران', postalCode: '1234567890', delivery: 'courier' }, items);
   assert.equal(r.ok, false);
