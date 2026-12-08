@@ -291,7 +291,7 @@ $('#sp-search').addEventListener('input', (e) => {
   renderSearch();
 });
 
-/* ---------------- صفحه تصفیه حساب ---------------- */
+/* ---------------- صفحه تسویه حساب ---------------- */
 const DELIVERY_FEE = { courier: 89000, post: 45000, pickup: 0 };
 const DELIVERY_LABEL = { courier: 'پیک موتوری', post: 'پست پیشتاز', pickup: 'تحویل حضوری' };
 let lastOrder = null;
@@ -335,7 +335,7 @@ function showCheckoutPage() {
     return;
   }
   if (!currentUser) {
-    toast('برای تصفیه حساب ابتدا وارد حساب شوید', 'error');
+    toast('برای تسویه حساب ابتدا وارد حساب شوید', 'error');
     openAuth('login', () => (location.hash = '#/checkout'));
     location.hash = '#/';
     return;
@@ -378,7 +378,7 @@ $('#checkout-form').addEventListener('submit', async (e) => {
   if (!/^09\d{9}$/.test(phone)) return toast('شماره موبایل معتبر وارد کنید (مثال: ۰۹۱۲۱۲۳۴۵۶۷)', 'error');
   if (needsAddress) {
     if (address.length < 10) return toast('آدرس کامل را وارد کنید', 'error');
-    if (!/^0\d{9}$/.test(postal)) return toast('کد پستی باید ۱۰ رقم باشد', 'error');
+    if (!/^\d{10}$/.test(postal)) return toast('کد پستی باید ۱۰ رقم باشد (بدون نیاز به صفر ابتدایی)', 'error');
   }
 
   const checkout = {
@@ -480,6 +480,7 @@ $('#auth-form').addEventListener('submit', async (e) => {
     const after = afterAuth;
     $('#auth-backdrop').hidden = true;
     afterAuth = null;
+    await loadState(); // رفرش خودکار: سفارش‌ها، دکمه‌ها و محتوا با نقش جدید
     renderAuthUI();
     toast(
       mode === 'register'
@@ -500,9 +501,10 @@ $('#logout-btn').addEventListener('click', async () => {
   token = '';
   currentUser = null;
   localStorage.removeItem('radif_token');
+  await loadState(); // رفرش خودکار بعد از خروج
   renderAuthUI();
   toast('خارج شدید');
-  if ((location.hash || '') === '#/seller') location.hash = '#/';
+  if ((location.hash || '') === '#/seller' || (location.hash || '') === '#/orders') location.hash = '#/';
 });
 
 /* ---------------- محصولات (فروشنده) ---------------- */
@@ -1084,10 +1086,11 @@ function renderMyOrders() {
             <span>پرداختی: <b>${money(inv.total)}</b></span>
           </span>
         </div>
-        ${orderStepper(inv.status)}
+        ${ORDER_STATUS[inv.status] ? orderStepper(inv.status) : ''}
         <div class="inv-items">
           ${inv.items.map((it) => `<span>• ${escapeHtml(it.name)} × <b>${fmt(it.quantity)}</b> = <b>${money(it.total)}</b></span>`).join('')}
         </div>
+        <div class="row-actions">${cancelBtn(inv, 'cancel-buyer')}</div>
         ${
           inv.shipping
             ? `<div class="inv-ship">
@@ -1101,6 +1104,23 @@ function renderMyOrders() {
     })
     .join('');
 }
+
+window.cancelOrder = async (id) => {
+  if (!confirm(`سفارش #${fmt(id)} لغو شود؟ موجودی کالاها برمی‌گردد.`)) return;
+  try {
+    const r = await api(`/api/orders/${id}/cancel`, 'POST', {});
+    toast(`سفارش #${fmt(id)} ${r.label}`);
+    await loadState();
+  } catch (e) {
+    toast(e.message, 'error');
+  }
+};
+
+const cancelBtn = (inv, cls) => {
+  const st = ORDER_STATUS[inv.status] ? inv.status : 'pending';
+  if (st !== 'pending' && st !== 'confirmed') return '';
+  return `<button class="btn danger small ${cls}" onclick="cancelOrder(${inv.id})">لغو سفارش</button>`;
+};
 
 /* ---------------- مدیریت سفارش‌ها (فروشنده) ---------------- */
 window.setOrderStatus = async (id, status) => {
@@ -1150,6 +1170,7 @@ function renderOrdersMgmt() {
         }
         <div class="row-actions">
           ${actions.map(([next, label]) => `<button class="btn primary small" onclick="setOrderStatus(${inv.id}, '${next}')">${label}</button>`).join('')}
+          ${cancelBtn(inv, 'cancel-seller')}
         </div>
       </div>`;
     })

@@ -57,7 +57,7 @@ test('state عمومی: بدون PII، بدون فاکتور، بدون قیمت
   assert.equal(r.status, 200);
   assert.deepEqual(r.data.invoices, []); // فاکتورها فقط برای فروشنده
   for (const p of r.data.products) {
-    assert.equal(p.image, null); // تصویر base64 هرگز مهمان نمی‌بیند
+    assert.ok(p.image == null || (typeof p.image === 'string' && p.image.startsWith('/img/')), 'image must be file URL, never data:');
     assert.ok(!('purchasePrice' in p) || p.purchasePrice === undefined);
     assert.ok(!('quantity' in p)); // تعداد موجودی در فروشگاه مهمان دیده نمی‌شود
   }
@@ -292,6 +292,132 @@ test('گزارش وضعیت سفارش: فقط فروشنده و فقط با گ�
   const buyerState = await j('GET', '/api/state', null, buyerToken);
   const mine = buyerState.data.myInvoices.find((x) => x.id === id);
   assert.equal(mine.status, 'handed');
+});
+
+test('هدرهای امنیتی (helmet) روی پاسخ‌ها هستند', async () => {
+  const res = await fetch(base + '/api/state');
+  assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+  const csp = res.headers.get('content-security-policy') || '';
+  assert.ok(csp.includes("default-src"), 'CSP present');
+  assert.ok(csp.includes("object-src 'none'") || csp.includes("object-src \"'none'\""), 'object-src none: ' + csp.slice(0, 80));
+});
+
+test('تصویر محصول به‌صورت فایل ذخیره می‌شود نه base64 در db.json', async () => {
+  const db = loadDB();
+  const catId = db.categories[0].id;
+  // PNG کوچک معتبر (1x1)
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const r = await j('POST', '/api/products', {
+    name: 'کالای تست تصویر',
+    categoryId: catId,
+    purchasePrice: 100,
+    price: 200,
+    quantity: 2,
+    image: png,
+  }, sellerToken);
+  assert.equal(r.status, 201);
+  assert.ok(r.data.image.startsWith('/img/'), 'got ' + r.data.image);
+  assert.ok(!r.data.image.includes('data:'));
+
+  // فایل روی دیسک وجود دارد
+  const fs = require('fs');
+  const path = require('path');
+  const file = path.join(process.env.DATA_DIR, 'images', r.data.image.slice('/img/'.length));
+  assert.ok(fs.existsSync(file), 'image file on disk');
+
+  // مهمان هم URL را می‌بیند و payload هیچ base64 ندارد
+  const guest = await j('GET', '/api/state');
+  const gp = guest.data.products.find((x) => x.id === r.data.id);
+  assert.ok(gp && gp.image === r.data.image);
+  assert.ok(!JSON.stringify(guest.data).includes('base64'));
+
+  // حذف محصول، فایل را پاک می‌کند
+  await j('DELETE', `/api/products/${r.data.id}`, null, sellerToken);
+  assert.ok(!fs.existsSync(file), 'image file removed');
+});
+
+test('گذار «حاضر» بر اساس نوع تحویل محدود می‌شود', async () => {
+  const db = loadDB();
+  const p = db.products.find((x) => x.quantity > 0);
+
+  // سفارش پستی: handed نامعتبر، delivered معتبر
+  const post = await j('POST', '/api/orders/checkout', {
+    items: [{ id: p.id, quantity: 1 }],
+    checkout: { phone: '09121234567', address: 'تهران، خیابان آزادی، پلاک ۱۲', city: 'تهران', postalCode: '1519813436', delivery: 'post' },
+  }, buyerToken);
+  assert.equal(post.status, 201);
+  const pid = post.data.id;
+  await j('PUT', `/api/orders/${pid}/status`, { status: 'confirmed' }, sellerToken);
+  await j('PUT', `/api/orders/${pid}/status`, { status: 'ready' }, sellerToken);
+  const wrong = await j('PUT', `/api/orders/${pid}/status`, { status: 'handed' }, sellerToken);
+  assert.equal(wrong.status, 400);
+  assert.ok(wrong.data.error.includes('تحویل شد'), wrong.data.error); // برای پست: «تحویل پیک شد» غلط است
+  const right = await j('PUT', `/api/orders/${pid}/status`, { status: 'delivered' }, sellerToken);
+  assert.equal(right.status, 200);
+
+  // سفارش حضوری: handed نامعتبر
+  const pickup = await j('POST', '/api/orders/checkout', {
+    items: [{ id: p.id, quantity: 1 }],
+    checkout: { phone: '09121234567', delivery: 'pickup' },
+  }, buyerToken);
+  assert.equal(pickup.status, 201);
+  await j('PUT', `/api/orders/${pickup.data.id}/status`, { status: 'confirmed' }, sellerToken);
+  await j('PUT', `/api/orders/${pickup.data.id}/status`, { status: 'ready' }, sellerToken);
+  assert.equal((await j('PUT', `/api/orders/${pickup.data.id}/status`, { status: 'handed' }, sellerToken)).status, 400);
+  assert.equal((await j('PUT', `/api/orders/${pickup.data.id}/status`, { status: 'delivered' }, sellerToken)).status, 200);
+});
+
+test('لغو سفارش: بازگردانی موجودی و اصلاح آمار', async () => {
+  const db = loadDB();
+  const p = db.products.find((x) => x.quantity > 2);
+  const qtyBefore = p.quantity;
+  const soldBefore = p.sold || 0;
+  const statsBefore = (await j('GET', '/api/stats', null, sellerToken)).data;
+
+  const order = await j('POST', '/api/orders/checkout', {
+    items: [{ id: p.id, quantity: 2 }],
+    checkout: { phone: '09121234567', delivery: 'pickup' },
+  }, buyerToken);
+  assert.equal(order.status, 201);
+  const id = order.data.id;
+  assert.equal(loadDB().products.find((x) => x.id === p.id).quantity, qtyBefore - 2);
+
+  // خریدار دیگر نمی‌تواند لغو کند
+  const other = await j('POST', '/api/auth/register', { username: 'other_buyer', password: 'pass1234' });
+  assert.equal(other.status, 201);
+  const notOwner = await j('POST', `/api/orders/${id}/cancel`, {}, other.data.token);
+  assert.equal(notOwner.status, 403);
+
+  // لتو توسط خریدار
+  const cancel = await j('POST', `/api/orders/${id}/cancel`, {}, buyerToken);
+  assert.equal(cancel.status, 200);
+  assert.equal(cancel.data.status, 'cancelled');
+
+  // موجودی و sold برگشت
+  const after = loadDB().products.find((x) => x.id === p.id);
+  assert.equal(after.quantity, qtyBefore);
+  assert.equal(after.sold, soldBefore);
+
+  // آمار اصلاح شد
+  const statsAfter = (await j('GET', '/api/stats', null, sellerToken)).data;
+  assert.equal(statsAfter.totalSales, statsBefore.totalSales);
+  assert.equal(statsAfter.invoiceCount, statsBefore.invoiceCount);
+
+  // لغو دوباره ممکن نیست
+  assert.equal((await j('POST', `/api/orders/${id}/cancel`, {}, buyerToken)).status, 400);
+
+  // فروشنده هم می‌تواند سفارش در انتظار را لغو کند
+  const order2 = await j('POST', '/api/orders/checkout', {
+    items: [{ id: p.id, quantity: 1 }],
+    checkout: { phone: '09121234567', delivery: 'pickup' },
+  }, buyerToken);
+  const cancel2 = await j('POST', `/api/orders/${order2.data.id}/cancel`, {}, sellerToken);
+  assert.equal(cancel2.status, 200);
+
+  // خریدار لغو‌شده را در myInvoices با وضعیتش می‌بیند
+  const buyerState = await j('GET', '/api/state', null, buyerToken);
+  const mine = buyerState.data.myInvoices.find((x) => x.id === id);
+  assert.equal(mine.status, 'cancelled');
 });
 
 test('آستانه کم‌موجودی قابل تنظیم است', async () => {

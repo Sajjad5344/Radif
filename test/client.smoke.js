@@ -159,6 +159,31 @@ test('فرم تصفیه: بدون کارت/درگاه، تحویل حضوری ب
   dom.window.close();
 });
 
+test('ورود از خود فرم، صفحه را رفرش می‌کند (دکمه‌ها و محتوا با نقش جدید)', async () => {
+  const { dom, errors } = await makeDom('', null); // بدون توکن
+  const w = dom.window;
+  const doc = w.document;
+
+  // قبل از ورود: دکمه سفارش‌ها پنهان
+  assert.equal(doc.getElementById('nav-orders').hidden, true);
+
+  doc.getElementById('auth-open').click();
+  doc.getElementById('a-username').value = 'buyer';
+  doc.getElementById('a-password').value = '1234';
+  doc.getElementById('auth-form').dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
+
+  const t0 = Date.now();
+  while (Date.now() - t0 < 8000) {
+    await new Promise((r) => setTimeout(r, 80));
+    if (!doc.getElementById('nav-orders').hidden) break;
+  }
+  assert.equal(doc.getElementById('nav-orders').hidden, false, 'دکمهٔ سفارش‌ها بعد از ورود ظاهر می‌شود');
+  assert.equal(doc.getElementById('auth-box').hidden, true, 'جعبهٔ ورود مخفی می‌شود');
+  assert.equal(doc.getElementById('user-box').hidden, false);
+  assert.equal(errors.length, 0, 'JS errors: ' + errors.join(' | '));
+  dom.window.close();
+});
+
 test('پنل فروشنده: آمار، آستانه، نمودار روزانه و صفحه محصولات', async () => {
   const { dom, errors } = await makeDom('', sellerToken);
   const w = dom.window;

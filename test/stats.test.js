@@ -11,6 +11,11 @@ const db = {
   ],
   invoices: [
     {
+      id: 3, type: 'buyer', date: new Date().toISOString(), status: 'cancelled',
+      items: [{ productId: 'p2', quantity: 5, total: 500000, cost: 250000 }],
+      total: 500000, cost: 250000, profit: 250000,
+    },
+    {
       id: 1, type: 'buyer', date: new Date().toISOString(), status: undefined,
       items: [{ productId: 'p1', quantity: 2, total: 200000, cost: 120000 }],
       total: 200000 + 89000, // جمع کل شامل حمل
@@ -30,11 +35,12 @@ const db = {
 test('آمار سراسری: جمع درآمد/سود شامل حمل است', () => {
   const s = computeStats(db);
   assert.equal(s.productCount, 2);
-  assert.equal(s.invoiceCount, 2);
+  assert.equal(s.invoiceCount, 2); // فاکتور لغو‌شده (id=3) خارج است
   assert.equal(s.itemsSold, 3);
-  assert.equal(s.totalSales, 289000 + 50000); // ۲۸۹٬۰۰۰ (شامل حمل) + ۵۰٬۰۰۰
+  assert.equal(s.totalSales, 289000 + 50000); // لغو‌شده حساب نمی‌شود
   assert.equal(s.totalCost, 150000);
   assert.equal(s.totalProfit, (200000 - 120000) + 20000); // سود کالایی، بدون ارسال
+  assert.equal(s.itemsSold, 3); // آیتم‌های فاکتور لغو‌شده شمرده نمی‌شود
   assert.equal(s.inventoryValue, 3 * 1000 + 20 * 2000); // بهای خرید موجودی
 });
 

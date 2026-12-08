@@ -928,3 +928,120 @@ body.shop-mode .cart-fab { display: block; }
   box-shadow: 0 0 0 4px rgba(231, 111, 54, 0.22);
 }
 .order-steps .step-line { flex: 0 0 20px; height: 2px; background: var(--line-strong); border-radius: 2px; }
+
+/* ===== رنگ و لعاب: لایه‌های گرم، سربرگ، پابرگ، دکمه‌ها ===== */
+
+/* پس‌زمینهٔ چندلایه با شست‌ووی نارنجی/سبز */
+body {
+  background:
+    radial-gradient(ellipse 900px 520px at 88% -6%, rgba(231, 111, 54, 0.12), transparent 62%),
+    radial-gradient(ellipse 720px 500px at -8% 34%, rgba(51, 75, 66, 0.09), transparent 62%),
+    var(--bg);
+}
+:root[data-theme='dark'] body {
+  background:
+    radial-gradient(ellipse 900px 520px at 88% -6%, rgba(231, 111, 54, 0.16), transparent 62%),
+    radial-gradient(ellipse 720px 500px at -8% 34%, rgba(143, 179, 158, 0.1), transparent 62%),
+    var(--bg);
+}
+
+/* سربرگ شیشه‌ای چسبان */
+.topbar {
+  position: sticky; top: 0; z-index: 60;
+  background: rgba(251, 244, 228, 0.82);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid rgba(231, 111, 54, 0.28);
+  box-shadow: 0 6px 24px rgba(88, 61, 46, 0.08);
+}
+:root[data-theme='dark'] .topbar {
+  background: rgba(30, 23, 18, 0.82);
+  border-bottom-color: rgba(231, 111, 54, 0.35);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4);
+}
+
+/* برند با گرادیان نارنجی→قهوه‌ای */
+.brand h1 {
+  background: linear-gradient(135deg, #E76F36 10%, #583D2E 90%);
+  -webkit-background-clip: text; background-clip: text;
+  color: transparent; -webkit-text-fill-color: transparent;
+}
+:root[data-theme='dark'] .brand h1 {
+  background: linear-gradient(135deg, #F0894F 10%, #F4E7CE 90%);
+  -webkit-background-clip: text; background-clip: text;
+  color: transparent; -webkit-text-fill-color: transparent;
+}
+
+/* دکمه‌ها: گرادیان گرم + بلند شدن هنگام هاور */
+.btn.primary {
+  background: linear-gradient(135deg, #E76F36, #D05E2A);
+  box-shadow: 0 6px 18px rgba(231, 111, 54, 0.3);
+}
+.btn.primary:hover { transform: translateY(-2px); box-shadow: 0 10px 24px rgba(231, 111, 54, 0.4); }
+.btn.ghost { border-color: rgba(231, 111, 54, 0.5); color: #C25E30; }
+:root[data-theme='dark'] .btn.ghost { color: #F0894F; }
+.btn.ghost:hover { background: rgba(231, 111, 54, 0.12); border-color: #E76F36; }
+.btn.danger { border-color: rgba(192, 80, 58, 0.5); color: #C0503A; }
+.btn.danger:hover { background: rgba(192, 80, 58, 0.12); }
+
+/* خط تأکید کنار تیتر صفحه */
+.page-head h2 { position: relative; padding-inline-start: 18px; }
+.page-head h2::before {
+  content: ''; position: absolute; inset-inline-start: 0; top: 50%;
+  transform: translateY(-50%);
+  width: 7px; height: 1.05em; border-radius: 5px;
+  background: linear-gradient(180deg, #E76F36, #334B42);
+}
+
+/* هیرو: شست‌ووی نارنجی ملایم */
+.hero {
+  background: linear-gradient(135deg, var(--surface) 0%, rgba(231, 111, 54, 0.14) 58%, rgba(51, 75, 66, 0.12) 100%);
+  border-color: rgba(231, 111, 54, 0.35);
+}
+.hero-kicker::before {
+  content: ''; display: inline-block; width: 26px; height: 3px;
+  border-radius: 3px; background: #E76F36; vertical-align: middle;
+  margin-inline-end: 10px;
+}
+
+/* فعال‌شدن دسته‌ها و تب‌ها با گرادیان گرم */
+.cat-opt.active {
+  background: linear-gradient(135deg, rgba(231, 111, 54, 0.2), rgba(51, 75, 66, 0.12));
+  border-color: #E76F36;
+}
+.auth-tab.active, .sub-btn.active {
+  background: linear-gradient(135deg, #E76F36, #D05E2A);
+  color: #FFFDF7 !important; border-color: transparent;
+}
+
+/* کارت‌ها: سایهٔ گرم و هاور نرم */
+.card, .stat-card, .inv-card, .product-card { box-shadow: 0 8px 26px rgba(88, 61, 46, 0.09); }
+:root[data-theme='dark'] .card,
+:root[data-theme='dark'] .stat-card,
+:root[data-theme='dark'] .inv-card,
+:root[data-theme='dark'] .product-card { box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); }
+.product-card:hover, .inv-card:hover { transform: translateY(-4px); }
+
+/* پابرگ: قهوه‌ای تیره با متن کرم */
+.site-footer {
+  background: linear-gradient(180deg, #3A2B21, #2E231B);
+  border-top: none; color: #EADFC9;
+}
+.site-footer .foot-col h4 { color: #F0894F; }
+.site-footer .foot-about p { color: #CDBB9E; }
+.site-footer .foot-list a, .site-footer .foot-list li { color: #DCCDB2; }
+.site-footer .foot-list a:hover { color: #F0894F; }
+.site-footer .foot-bottom { border-top-color: rgba(244, 231, 206, 0.18); color: #B9A78F; }
+.foot-brand { color: #F0894F !important; }
+
+/* فروشگاه: چرخ دستی گرادیانی */
+.cart-fab { background: linear-gradient(135deg, #E76F36, #D05E2A); box-shadow: 0 10px 26px rgba(231, 111, 54, 0.4); }
+.cart-fab:hover { transform: translateY(-3px) scale(1.05); }
+
+/* نشان لغو‌شده */
+.status-badge.s-cancelled { color: #FFFDF7; background: #C0503A; border-color: #C0503A; }
+
+/* جزئیات گرم */
+::selection { background: rgba(231, 111, 54, 0.3); }
+.badge.green { background: rgba(51, 75, 66, 0.14); border-color: rgba(51, 75, 66, 0.45); color: #334B42; }
+:root[data-theme='dark'] .badge.green { color: #8FB39E; border-color: rgba(143, 179, 158, 0.45); background: rgba(143, 179, 158, 0.12); }
+.row-actions .btn { margin-top: 4px; }
