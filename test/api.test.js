@@ -493,3 +493,172 @@ test('خروجی CSV و نمودار روزانه فقط فروشنده', async 
   assert.equal(r.status, 200);
   assert.equal(r.data.days.length, 7);
 });
+
+
+// ── نظرات و بررسی محصولات (ردیف ۱۱) ──────────────────
+
+test('دادهٔ نمونه: نظرات demo، تصاویر seed روی دیسک، موجودی کم و امتیاز در state', async () => {
+  const db = loadDB();
+  assert.ok(db.reviews.length >= 10, 'نظر نمونه بذر شده: ' + db.reviews.length);
+  assert.ok(db.reviews.every((r) => r.demo === true), 'همهٔ نظرات بذر با demo:true علامت خورده‌اند');
+  assert.ok(db.reviews.filter((r) => r.parentId).length >= 2, 'پاسخ فروشنده نمونه هست');
+  // نویسنده‌های فرضی رکورد کاربر ندارند → با این نام‌ها ورود ممکن نیست
+  for (const r of db.reviews) {
+    if (r.demo && !r.parentId) assert.ok(!db.users.some((u) => u.id === r.userId), 'demo author has no account: ' + r.username);
+  }
+  // تصاویر: قرارداد /img/ + فایل واقعی روی دیسک
+  const withImg = db.products.filter((p) => p.image && p.image.startsWith('/img/'));
+  assert.ok(withImg.length >= 10, 'seed images wired: ' + withImg.length);
+  for (const p of withImg) {
+    assert.ok(fs.existsSync(path.join(tmp, 'images', p.image.slice('/img/'.length))), 'file missing: ' + p.image);
+  }
+  // سماور = ۲ عدد برای نمایش هشدار «فقط ۲ باقی مانده»
+  assert.equal(db.products.find((p) => p.name.includes('سماور')).quantity, 2);
+  // خلاصهٔ امتیاز در state عمومی
+  const st = await (await fetch(base + '/api/state')).json();
+  for (const p of st.products) assert.ok(p.rating && typeof p.rating.avg === 'number', 'rating summary on ' + p.id);
+  // پرچم کم‌موجودی برای خریدار: سماور (۲ عدد) ← ۲، بقیه ← null (بدون افشای تعداد)
+  const pubSam = st.products.find((p) => p.name.includes('سماور'));
+  assert.equal(pubSam.lowStockQty, 2);
+  assert.ok(st.products.filter((p) => p.id !== pubSam.id).every((p) => p.lowStockQty === null), 'فقط ≤۳ پرچم می‌گیرد');
+});
+
+test('فهرست نظرات: بدون نشت واکنش، پاسخ تو در تو و صفحه‌بندی', async () => {
+  const st = await (await fetch(base + '/api/state')).json();
+  const pid = st.products[0].id;
+  const r = await fetch(base + `/api/products/${pid}/reviews?offset=0`);
+  assert.equal(r.status, 200);
+  const d = await r.json();
+  assert.ok(d.total >= 1, 'seed reviews visible');
+  assert.ok(Array.isArray(d.items) && d.items.length >= 1);
+  assert.ok(d.shown <= d.total);
+  const top = d.items[0];
+  assert.ok(!('reactions' in top), 'reactions map never leaked');
+  assert.ok(typeof top.mine === 'boolean');
+  assert.ok(Array.isArray(top.replies));
+  for (const it of d.items) {
+    for (const rp of it.replies) {
+      assert.equal(rp.parentId, it.id);
+      assert.equal(rp.isSellerReply, true);
+      assert.equal(rp.rating, null);
+    }
+  }
+  if (d.count > 0) {
+    assert.ok(d.avg >= 1 && d.avg <= 5, 'avg in range: ' + d.avg);
+  }
+});
+
+test('ثبت نظر: احراز هویت، اعتبارسنجی و به‌روزرسانی امتیاز', async () => {
+  const st = await (await fetch(base + '/api/state')).json();
+  const pid = st.products[0].id;
+  const before = st.products[0].rating.count;
+
+  assert.equal((await j('POST', `/api/products/${pid}/reviews`, { rating: 5, comment: 'نظر بدون ورود' })).status, 401);
+  assert.equal((await j('POST', `/api/products/${pid}/reviews`, { rating: 9, comment: 'امتیاز نامعتبر' }, buyerToken)).status, 400);
+  assert.equal((await j('POST', `/api/products/${pid}/reviews`, { rating: 5, comment: 'ا' }, buyerToken)).status, 400);
+  assert.equal((await j('POST', `/api/products/${pid}/reviews`, { comment: 'بدون امتیاز' }, buyerToken)).status, 400);
+
+  const ok = await j('POST', `/api/products/${pid}/reviews`, { rating: 4, comment: 'نظر واقعی خریدار برای تست سیستم' }, buyerToken);
+  assert.equal(ok.status, 201, JSON.stringify(ok.data));
+  assert.equal(ok.data.demo, false);
+  assert.equal(ok.data.mine, true);
+
+  const st2 = await (await fetch(base + '/api/state')).json();
+  const after = st2.products.find((p) => p.id === pid).rating.count;
+  assert.ok(after > before, `rating count ${before} → ${after}`);
+});
+
+test('ویرایش/حذف نظر فقط برای نویسنده؛ حذفِ بالا، پاسخ‌ها را هم پاک می‌کند', async () => {
+  const reg = await j('POST', '/api/auth/register', { username: 'reviewer2', password: 'pass12', role: 'buyer' });
+  assert.equal(reg.status, 201);
+  const otherToken = reg.data.token;
+
+  const st = await (await fetch(base + '/api/state')).json();
+  const pid = st.products[0].id;
+  const created = await j('POST', `/api/products/${pid}/reviews`, { rating: 5, comment: 'نظر نویسنده برای تست مجوزها' }, buyerToken);
+  assert.equal(created.status, 201);
+  const id = created.data.id;
+
+  assert.equal((await j('PUT', `/api/reviews/${id}`, { comment: 'دستکاری' }, otherToken)).status, 403);
+  assert.equal((await j('DELETE', `/api/reviews/${id}`, null, otherToken)).status, 403);
+
+  const edited = await j('PUT', `/api/reviews/${id}`, { comment: 'نظر ویرایش‌شده توسط نویسنده' }, buyerToken);
+  assert.equal(edited.status, 200);
+  assert.ok(edited.data.updatedAt, 'updatedAt stamped');
+
+  // پاسخ فروشنده روی نظر من
+  const reply = await j('POST', `/api/reviews/${id}/reply`, { comment: 'پاسخ رسمی فروشنده' }, sellerToken);
+  assert.equal(reply.status, 201);
+  assert.equal(reply.data.isSellerReply, true);
+
+  // حذف نظر اصلی → پاسخ هم حذف می‌شود
+  assert.equal((await j('DELETE', `/api/reviews/${id}`, null, buyerToken)).status, 200);
+  const db = loadDB();
+  assert.ok(!db.reviews.some((r) => r.id === id || r.parentId === id), 'کاسکید حذف پاسخ');
+});
+
+test('پاسخ فروشنده: فقط فروشندهٔ همین محصول و فقط به نظر سطح‌اول', async () => {
+  const st = await (await fetch(base + '/api/state')).json();
+  const pid = st.products[0].id;
+  const list = await (await fetch(base + `/api/products/${pid}/reviews`)).json();
+  const top = list.items[0];
+
+  assert.equal((await j('POST', `/api/reviews/${top.id}/reply`, { comment: 'پاسخ خریدار ممنوع' }, buyerToken)).status, 403);
+  const ok = await j('POST', `/api/reviews/${top.id}/reply`, { comment: 'پاسخ فروشنده روی نظر عمومی' }, sellerToken);
+  assert.equal(ok.status, 201);
+
+  const list2 = await (await fetch(base + `/api/products/${pid}/reviews`)).json();
+  const top2 = list2.items.find((x) => x.id === top.id);
+  const replyId = top2.replies[top2.replies.length - 1].id;
+  assert.equal((await j('POST', `/api/reviews/${replyId}/reply`, { comment: 'عمق‌تر' }, sellerToken)).status, 400);
+});
+
+test('واکنش‌ها: لایک، جلوگیری از تکرار، تعویض، حذف و ایزوله بودن کاربران', async () => {
+  const st = await (await fetch(base + '/api/state')).json();
+  const pid = st.products[0].id;
+  const created = await j('POST', `/api/products/${pid}/reviews`, { rating: 3, comment: 'نظری برای تست واکنش‌ها' }, buyerToken);
+  const id = created.data.id;
+
+  assert.equal((await j('POST', `/api/reviews/${id}/react`, { value: 5 }, buyerToken)).status, 400);
+  assert.equal((await j('POST', `/api/reviews/${id}/react`, { value: 1 })).status, 401);
+
+  const like1 = await j('POST', `/api/reviews/${id}/react`, { value: 1 }, buyerToken);
+  assert.equal(like1.data.likes, 1);
+  assert.equal(like1.data.myReaction, 1);
+
+  // تکرار لایکِ یکسان شمارش را دوبار نمی‌کند
+  const like2 = await j('POST', `/api/reviews/${id}/react`, { value: 1 }, buyerToken);
+  assert.equal(like2.data.likes, 1);
+
+  // کاربر دوم مستقل واکنش می‌دهد
+  const reg = await j('POST', '/api/auth/register', { username: 'reviewer3', password: 'pass12', role: 'buyer' });
+  const other = await j('POST', `/api/reviews/${id}/react`, { value: 1 }, reg.data.token);
+  assert.equal(other.data.likes, 2);
+  assert.equal(other.data.myReaction, 1);
+
+  // خریدار واکنشش را عوض و سپس حذف می‌کند — واکنش کاربر دوم دست‌نخورده می‌ماند
+  const dis = await j('POST', `/api/reviews/${id}/react`, { value: -1 }, buyerToken);
+  assert.equal(dis.data.likes, 1);
+  assert.equal(dis.data.dislikes, 1);
+  assert.equal(dis.data.myReaction, -1);
+  const none = await j('POST', `/api/reviews/${id}/react`, { value: 0 }, buyerToken);
+  assert.equal(none.data.likes, 1);
+  assert.equal(none.data.dislikes, 0);
+  assert.equal(none.data.myReaction, 0);
+
+  await j('DELETE', `/api/reviews/${id}`, null, buyerToken);
+});
+
+test('حذف محصول، نظراتش را از دیتابیس پاک می‌کند', async () => {
+  const cat = loadDB().categories[0].id;
+  const p = await j('POST', '/api/products', { name: 'محصول نظردار', categoryId: cat, purchasePrice: 100, price: 200, quantity: 3 }, sellerToken);
+  assert.equal(p.status, 201);
+  const pid = p.data.id;
+  const rev = await j('POST', `/api/products/${pid}/reviews`, { rating: 5, comment: 'نظر روی محصول حذف‌شدنی' }, buyerToken);
+  assert.equal(rev.status, 201);
+
+  assert.equal((await j('DELETE', `/api/products/${pid}`, null, sellerToken)).status, 200);
+  const db = loadDB();
+  assert.ok(!db.reviews.some((r) => r.productId === pid), 'نظرات محصول حذف‌شده پاک شد');
+  assert.equal((await fetch(base + `/api/products/${pid}/reviews`)).status, 404);
+});

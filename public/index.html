@@ -86,15 +86,30 @@
 
     <div class="shop-layout">
       <aside class="filters">
-        <h3>دسته‌بندی‌ها</h3>
+        <div class="filters-head">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
+          <h3>فیلترها</h3>
+        </div>
+        <h4 class="f-title">دسته‌بندی</h4>
         <div id="shop-cats" class="cat-filter"></div>
-        <h3>محدوده قیمت (تومان)</h3>
+        <h4 class="f-title">محدوده قیمت (تومان)</h4>
         <div class="price-range">
           <input type="number" id="price-min" placeholder="از" min="0" />
           <input type="number" id="price-max" placeholder="تا" min="0" />
         </div>
+        <div class="price-presets">
+          <button type="button" class="price-chip" data-min="" data-max="500000">زیر ۵۰۰ هزار</button>
+          <button type="button" class="price-chip" data-min="500000" data-max="1000000">۵۰۰ هزار تا ۱ میلیون</button>
+          <button type="button" class="price-chip" data-min="1000000" data-max="">بالای ۱ میلیون</button>
+        </div>
         <button class="btn primary full" id="price-apply">اعمال فیلتر قیمت</button>
-        <h3>مرتب‌سازی</h3>
+        <h4 class="f-title">موجودی</h4>
+        <div class="seg" id="stock-seg" role="group" aria-label="فیلتر موجودی">
+          <button type="button" class="seg-btn active" data-stock="all">همه</button>
+          <button type="button" class="seg-btn" data-stock="in">موجود</button>
+          <button type="button" class="seg-btn" data-stock="out">ناموجود</button>
+        </div>
+        <h4 class="f-title">مرتب‌سازی</h4>
         <select id="shop-sort">
           <option value="new">جدیدترین</option>
           <option value="sales">پرفروش‌ترین</option>
@@ -102,13 +117,16 @@
           <option value="expensive">گران‌ترین</option>
           <option value="name">نام (الفبا)</option>
         </select>
-        <label class="check"><input type="checkbox" id="shop-instock" /> فقط کالاهای موجود</label>
-        <button class="btn ghost full" id="shop-reset">پاک کردن فیلترها</button>
         <div class="filter-summary" id="filter-summary"></div>
+        <button class="btn ghost full" id="shop-reset">پاک کردن همهٔ فیلترها</button>
       </aside>
 
       <section class="shop-main">
-        <div class="results-head"><span id="results-count"></span></div>
+        <div class="results-head">
+          <span id="results-count"></span>
+          <div class="active-chips" id="active-chips"></div>
+          <button class="btn ghost small" id="clear-filters" hidden>پاک کردن همه</button>
+        </div>
         <div class="product-grid" id="shop-grid"></div>
         <div class="empty" id="shop-empty" hidden>محصولی با این مشخصات پیدا نشد.</div>
       </section>

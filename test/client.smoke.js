@@ -219,3 +219,83 @@ test('پنل فروشنده: آمار، آستانه، نمودار روزانه
   assert.equal(errors.length, 0, 'JS errors: ' + errors.join(' | '));
   dom.window.close();
 });
+
+
+async function waitFor(fn, ms = 8000) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) {
+    const v = fn();
+    if (v) return v;
+    await new Promise((r) => setTimeout(r, 60));
+  }
+  return null;
+}
+
+test('صفحهٔ محصول: هشدار کم‌موجودی، امتیاز ستاره‌ای و نظرات نمونه', async () => {
+  const st = await (await fetch(BASE + '/api/state')).json();
+  const sam = st.products.find((p) => p.name.includes('سماور'));
+  assert.ok(sam && sam.image, 'سماور با تصویر seed');
+
+  const { dom, errors } = await makeDom('#/product/' + sam.id);
+  const doc = dom.window.document;
+
+  // هشدار موجودی از مقدار واقعی دیتابیس (۲ → «فقط ۲ باقی مانده»)
+  const warn = await waitFor(() => doc.querySelector('.stock-warn.low'));
+  assert.ok(warn, 'هشدار کم‌موجودی نمایش داده شد');
+  assert.ok(warn.textContent.includes('فقط'), warn.textContent);
+  assert.ok(warn.textContent.includes('باقی مانده'), warn.textContent);
+  assert.ok(warn.textContent.includes('۲'), 'عدد واقعی موجودی: ' + warn.textContent);
+
+  // بخش نظرات با دادهٔ نمونه
+  const card = await waitFor(() => doc.querySelector('#reviews-block .rv-card'));
+  assert.ok(card, 'کارت نظر رندر شد');
+  assert.ok(doc.querySelector('.rv-badge.demo'), 'نشان «نمونه» روی دادهٔ demo');
+  assert.ok(doc.querySelector('.rv-badge.seller'), 'نشان پاسخ فروشنده');
+  assert.ok(doc.querySelector('.rv-replies .rv-card.is-reply'), 'پاسخ زیر نظر اصلی');
+  assert.ok(doc.querySelector('.rv-summary .stars svg'), 'ستاره‌های امتیاز (SVG)');
+  assert.ok(doc.querySelector('.rv-react.like'), 'دکمه لایک');
+  assert.ok(doc.getElementById('rv-form'), 'فرم/جعبهٔ ورود نظر');
+  assert.equal(errors.length, 0, 'JS errors: ' + errors.join(' | '));
+});
+
+test('فیلترهای فروشگاه: دسته، چیپ فعال، پاک‌سازی و بازهٔ قیمت', async () => {
+  const { dom, errors } = await makeDom('#/');
+  const doc = dom.window.document;
+  const tick = () => new Promise((r) => setTimeout(r, 80));
+
+  const total = doc.querySelectorAll('#shop-grid .product-card').length;
+  assert.ok(total >= 10, 'همهٔ محصولات در حالت بی‌فیلتر');
+
+  // فیلتر دسته
+  const elec = [...doc.querySelectorAll('.cat-opt')].find((b) => b.textContent.includes('الکترونیک'));
+  assert.ok(elec, 'دکمه دسته الکترونیک');
+  elec.click();
+  await tick();
+  const inCat = doc.querySelectorAll('#shop-grid .product-card').length;
+  assert.ok(inCat > 0 && inCat < total, `دسته الکترونیک ${inCat}/${total}`);
+  const chip = doc.querySelector('#active-chips .f-chip');
+  assert.ok(chip, 'چیپ فعال نمایش داده شد');
+  assert.equal(doc.querySelector('.results-head').hidden, false);
+
+  // پاک‌سازی تکی با چیپ
+  chip.click();
+  await tick();
+  assert.equal(doc.querySelectorAll('#shop-grid .product-card').length, total, 'چیپ پاک شد');
+  assert.equal(doc.querySelector('.results-head').hidden, true, 'خط نتایج در حالت بی‌فیلتر پنهان');
+
+  // بازهٔ قیمت با چیپ از پیش‌تعریف‌شده
+  doc.querySelector('.price-chip[data-max="500000"]').click();
+  await tick();
+  const cheap = doc.querySelectorAll('#shop-grid .product-card').length;
+  assert.ok(cheap > 0 && cheap < total, `فیلتر قیمت ${cheap}/${total}`);
+  assert.ok(doc.querySelector('#active-chips .f-chip[data-k="price"]'), 'چیپ قیمت');
+  assert.ok(doc.querySelector('.price-chip.active'), 'چیپ قیمت فعال');
+
+  // پاک کردن همه
+  doc.getElementById('clear-filters').click();
+  await tick();
+  assert.equal(doc.querySelectorAll('#shop-grid .product-card').length, total, 'بازگشت کامل');
+  assert.equal(doc.querySelector('.results-head').hidden, true);
+  assert.equal(doc.getElementById('clear-filters').hidden, true);
+  assert.equal(errors.length, 0, 'JS errors: ' + errors.join(' | '));
+});

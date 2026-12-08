@@ -22,6 +22,33 @@ const isSeller = () => currentUser && currentUser.role === 'seller';
 // مهمان تعداد دقیق نمی‌بیند؛ فقط «موجود/ناموجود» — فروشنده عدد واقعی دارد
 const stockOf = (p) => (p.quantity != null ? p.quantity : p.available ? Infinity : 0);
 
+// هشدار کم‌موجودی از مقدار واقعی دیتابیس: ۰ ناموجود، ۱-۲ «فقط X باقی مانده»، ۳ «۳ عدد باقی مانده»، ۴ به بالا بدون هشدار
+function stockNote(p) {
+  let s;
+  if (p.quantity != null) s = p.quantity; // فروشنده: مقدار واقعی دیتابیس
+  else if (p.available === false) s = 0;
+  else if (p.lowStockQty != null) s = p.lowStockQty; // خریدار: فقط پرچم ≤۳ از سرور
+  else return '';
+  if (s <= 0) return 'ناموجود';
+  if (s === 1 || s === 2) return `فقط ${fmt(s)} باقی مانده`;
+  if (s === 3) return `${fmt(3)} باقی مانده`;
+  return '';
+}
+
+const STAR_SVG = '<svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.9 5.9 6.5.95-4.7 4.6 1.1 6.5L12 17.5l-5.8 3.05 1.1-6.5-4.7-4.6 6.5-.95z"/></svg>';
+const starRow = () => STAR_SVG.repeat(5);
+// ستاره‌های نیمه‌پر با کلیپ عرضی — بدون ایموجی
+function starsHtml(avg, count, opts = {}) {
+  const a = Number(avg) || 0;
+  const pct = Math.max(0, Math.min(100, (a / 5) * 100));
+  const num = opts.num !== false && count ? `<span class="stars-num">${a.toLocaleString('fa-IR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} (${fmt(count)})</span>` : '';
+  const label = opts.label ? `<span class="stars-label">${escapeHtml(opts.label)}</span>` : '';
+  return `<span class="stars${opts.small ? ' small' : ''}" aria-label="امتیاز ${a} از ۵">
+    <span class="stars-track">${starRow()}</span>
+    <span class="stars-fill" style="width:${pct}%">${starRow()}</span>
+  </span>${num}${label}`;
+}
+
 /* ===== آیکون‌های SVG سفارشی (به‌جای ایموجی) ===== */
 const svg = (inner, sw = 1.7) =>
   `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
@@ -1178,7 +1205,7 @@ function renderOrdersMgmt() {
 }
 
 /* ---------------- فروشگاه آنلاین ---------------- */
-const shop = { category: 'all', min: null, max: null, sort: 'new', inStock: false };
+const shop = { category: 'all', min: null, max: null, sort: 'new', availability: 'all' };
 
 function renderShopCats() {
   const box = $('#shop-cats');
@@ -1205,7 +1232,8 @@ function filteredProducts() {
     if (shop.category !== 'all' && p.categoryId !== shop.category) return false;
     if (shop.min != null && p.price < shop.min) return false;
     if (shop.max != null && p.price > shop.max) return false;
-    if (shop.inStock && stockOf(p) <= 0) return false;
+    if (shop.availability === 'in' && stockOf(p) <= 0) return false;
+    if (shop.availability === 'out' && stockOf(p) > 0) return false;
     return true;
   });
   const sorters = {
@@ -1226,20 +1254,37 @@ function thumbHtml(p) {
 function productCard(p) {
   const out = stockOf(p) <= 0;
   const sold = soldMap[p.id] || 0;
-  return `<article class="product-card" onclick="location.hash='#/product/${p.id}'">
-    ${thumbHtml(p)}
+  const note = stockNote(p);
+  const rating = p.rating || { avg: 0, count: 0 };
+  const ageDays = (Date.now() - Date.parse(p.createdAt || 0)) / 86400000;
+  const isNew = ageDays <= 7;
+  const isBest = sold >= 5;
+  const badges = [
+    isNew ? '<span class="p-badge b-new">جدید</span>' : '',
+    isBest ? '<span class="p-badge b-best">پرفروش</span>' : '',
+    !out && note ? `<span class="p-badge b-low">${escapeHtml(note)}</span>` : '',
+  ].join('');
+  return `<article class="product-card${out ? ' out' : ''}" onclick="location.hash='#/product/${p.id}'">
+    <div class="p-media">
+      ${thumbHtml(p)}
+      ${badges ? `<div class="p-badges">${badges}</div>` : ''}
+      ${out ? '<div class="p-out"><span>ناموجود</span></div>' : ''}
+    </div>
     <div class="p-body">
       <span class="p-cat">${escapeHtml(catName(p.categoryId))}</span>
       <div class="p-name">${escapeHtml(p.name)}</div>
       <div class="p-desc">${escapeHtml(p.description || '')}</div>
+      ${rating.count ? `<div class="p-rate">${starsHtml(rating.avg, rating.count)}</div>` : ''}
       <div class="p-meta">
         <span>${out ? '<span class="badge red">ناموجود</span>' : '<span class="badge green">موجود</span>'}</span>
         <span>${sold > 0 ? `${fmt(sold)} فروش` : ''}</span>
       </div>
-      <div class="p-price">${money(p.price)}</div>
-      <button class="btn primary full" ${out ? 'disabled' : ''} onclick="event.stopPropagation();addToCart('${p.id}')">
-        ${out ? 'ناموجود' : 'افزودن به سبد'}
-      </button>
+      <div class="p-foot">
+        <div class="p-price">${money(p.price)}</div>
+        <button class="btn primary p-add" ${out ? 'disabled' : ''} onclick="event.stopPropagation();addFromCard(this, '${p.id}')">
+          ${out ? 'ناموجود' : '<span>افزودن به سبد</span>'}
+        </button>
+      </div>
     </div>
   </article>`;
 }
@@ -1251,17 +1296,83 @@ function renderShop() {
   $('#shop-empty').hidden = list.length > 0;
 
   // شمارنده فقط وقتی فیلتری فعال باشد نمایش داده می‌شود
-  const hasFilter = shop.category !== 'all' || shop.min != null || shop.max != null || shop.inStock;
+  const hasFilter = shop.category !== 'all' || shop.min != null || shop.max != null || shop.availability !== 'all';
   $('.results-head').hidden = !hasFilter;
 
-  const activeBits = [];
-  if (shop.category !== 'all') activeBits.push(`دسته: ${catName(shop.category)}`);
+  const chips = [];
+  if (shop.category !== 'all') chips.push({ k: 'category', label: `دسته: ${catName(shop.category)}` });
   if (shop.min != null || shop.max != null)
-    activeBits.push(`قیمت: ${shop.min != null ? fmt(shop.min) : '۰'} تا ${shop.max != null ? fmt(shop.max) : '∞'} تومان`);
-  if (shop.inStock) activeBits.push('فقط موجود');
-  $('#filter-summary').innerHTML = activeBits.length
-    ? 'فیلترهای فعال:<br>' + activeBits.map((b) => `• ${escapeHtml(b)}`).join('<br>')
+    chips.push({
+      k: 'price',
+      label: `قیمت: ${shop.min != null ? fmt(shop.min) : '۰'} تا ${shop.max != null ? fmt(shop.max) : 'بالاتر'} تومان`,
+    });
+  if (shop.availability !== 'all') chips.push({ k: 'availability', label: shop.availability === 'in' ? 'فقط موجود' : 'فقط ناموجود' });
+
+  $('#active-chips').innerHTML = chips
+    .map((c) => `<button type="button" class="f-chip" data-k="${c.k}">${escapeHtml(c.label)}<span class="f-chip-x" aria-hidden="true">×</span></button>`)
+    .join('');
+  $$('#active-chips .f-chip').forEach((b) =>
+    b.addEventListener('click', () => {
+      clearFilterKey(b.dataset.k);
+    })
+  );
+  $('#clear-filters').hidden = chips.length === 0;
+
+  $('#filter-summary').innerHTML = chips.length
+    ? 'فیلترهای فعال:<br>' + chips.map((c) => `• ${escapeHtml(c.label)}`).join('<br>')
     : 'فیلتری فعال نیست';
+}
+
+// پاک‌سازی یکی‌یکی با چیپ‌ها
+function clearFilterKey(k) {
+  if (k === 'category') shop.category = 'all';
+  if (k === 'price') {
+    shop.min = null;
+    shop.max = null;
+    $('#price-min').value = '';
+    $('#price-max').value = '';
+    syncPriceChips();
+  }
+  if (k === 'availability') {
+    shop.availability = 'all';
+    syncStockSeg();
+  }
+  renderShopCats();
+  renderShop();
+}
+
+function syncStockSeg() {
+  $$('#stock-seg .seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.stock === shop.availability));
+}
+
+function syncPriceChips() {
+  $$('.price-chip').forEach((b) => {
+    const mn = b.dataset.min === '' ? null : Number(b.dataset.min);
+    const mx = b.dataset.max === '' ? null : Number(b.dataset.max);
+    b.classList.toggle('active', shop.min === mn && shop.max === mx && (mn != null || mx != null));
+  });
+}
+
+function applyPriceFilter() {
+  const min = $('#price-min').value === '' ? null : Number($('#price-min').value);
+  const max = $('#price-max').value === '' ? null : Number($('#price-max').value);
+  if (min != null && max != null && min > max) return toast('محدوده قیمت نامعتبر است', 'error');
+  shop.min = min;
+  shop.max = max;
+  syncPriceChips();
+  renderShop();
+}
+
+function resetFilters() {
+  Object.assign(shop, { category: 'all', min: null, max: null, sort: 'new', availability: 'all' });
+  $('#shop-search').value = '';
+  $('#shop-sort').value = 'new';
+  $('#price-min').value = '';
+  $('#price-max').value = '';
+  syncStockSeg();
+  syncPriceChips();
+  renderShopCats();
+  renderShop();
 }
 
 /* جستجو از صفحه اصلی → صفحه جستجو */
@@ -1274,39 +1385,37 @@ $('#shop-sort').addEventListener('change', (e) => {
   shop.sort = e.target.value;
   renderShop();
 });
-$('#shop-instock').addEventListener('change', (e) => {
-  shop.inStock = e.target.checked;
-  renderShop();
-});
-$('#price-apply').addEventListener('click', () => {
-  const min = $('#price-min').value === '' ? null : Number($('#price-min').value);
-  const max = $('#price-max').value === '' ? null : Number($('#price-max').value);
-  if (min != null && max != null && min > max) return toast('محدوده قیمت نامعتبر است', 'error');
-  shop.min = min;
-  shop.max = max;
-  renderShop();
-});
-$('#shop-reset').addEventListener('click', () => {
-  Object.assign(shop, { category: 'all', min: null, max: null, sort: 'new', inStock: false });
-  $('#shop-search').value = '';
-  $('#shop-sort').value = 'new';
-  $('#shop-instock').checked = false;
-  $('#price-min').value = '';
-  $('#price-max').value = '';
-  renderShopCats();
-  renderShop();
-});
+$$('#stock-seg .seg-btn').forEach((b) =>
+  b.addEventListener('click', () => {
+    shop.availability = b.dataset.stock;
+    syncStockSeg();
+    renderShop();
+  })
+);
+$('#price-apply').addEventListener('click', applyPriceFilter);
+$$('.price-chip').forEach((b) =>
+  b.addEventListener('click', () => {
+    $('#price-min').value = b.dataset.min;
+    $('#price-max').value = b.dataset.max;
+    applyPriceFilter();
+  })
+);
+$('#shop-reset').addEventListener('click', resetFilters);
+$('#clear-filters').addEventListener('click', resetFilters);
 
 /* ---------------- صفحه اختصاصی محصول ---------------- */
 function renderProductPage(p) {
   const out = stockOf(p) <= 0;
   const seller = state.sellers.find((s) => s.id === p.sellerId);
   const sold = soldMap[p.id] || 0;
+  const note = stockNote(p);
+  const rating = p.rating || { avg: 0, count: 0 };
   const gallery = p.image
     ? `<img src="${p.image}" alt="${escapeHtml(p.name)}" />`
     : `<div class="no-img">${catIcon(catName(p.categoryId))}</div>`;
 
   const related = state.products.filter((r) => r.id !== p.id && r.categoryId === p.categoryId).slice(0, 4);
+  const ALERT_IC = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5L22 20H2z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.3" r="0.4" fill="currentColor"/></svg>';
 
   $('#product-page').innerHTML = `
     <div class="pp-gallery">${gallery}</div>
@@ -1314,12 +1423,20 @@ function renderProductPage(p) {
       <span class="p-cat">${escapeHtml(catName(p.categoryId))}</span>
       <h2>${escapeHtml(p.name)}</h2>
       <div class="pp-seller">فروشنده: <b>${escapeHtml(seller ? seller.username : 'فروشگاه ردیف')}</b></div>
+      ${rating.count ? `<div class="pp-rate">${starsHtml(rating.avg, rating.count, { label: 'میانگین از ۵' })}</div>` : ''}
       <div class="pp-desc">${escapeHtml(p.description || 'توضیحی برای این محصول ثبت نشده است.')}</div>
       <div class="pp-facts">
         <span class="badge ${out ? 'red' : 'green'}">${out ? 'ناموجود' : 'موجود'}</span>
         ${sold > 0 ? `<span class="badge blue">${fmt(sold)} فروش</span>` : ''}
         <span class="badge">دسته: ${escapeHtml(catName(p.categoryId))}</span>
       </div>
+      ${
+        out
+          ? `<div class="stock-warn out">${ALERT_IC}<span>این محصول ناموجود است</span></div>`
+          : note
+            ? `<div class="stock-warn low">${ALERT_IC}<span>${escapeHtml(note)}</span></div>`
+            : ''
+      }
       <div class="pp-price">${money(p.price)}</div>
       <div class="pp-actions">
         <input type="number" id="pp-qty" min="1" value="1" />
@@ -1328,41 +1445,344 @@ function renderProductPage(p) {
         </button>
       </div>
     </div>
+    <section class="reviews-block" id="reviews-block">
+      <div class="rv-title-row">
+        <h3>نظرات و بررسی‌ها</h3>
+        <div class="rv-summary" id="rv-summary"></div>
+      </div>
+      <div id="rv-form"></div>
+      <div class="rv-list" id="rv-list"><div class="rv-empty">در حال بارگذاری نظرات…</div></div>
+      <div class="rv-more-row"><button class="btn ghost" id="rv-more" hidden onclick="window.rvMore()">نمایش نظرات بیشتر</button></div>
+    </section>
     ${
       related.length
         ? `<div class="pp-related">
             <h3>محصولات مرتبط</h3>
-            <div class="product-grid">
-              ${related
-                .map(
-                  (r) => `<article class="product-card" onclick="location.hash='#/product/${r.id}'">
-                    ${thumbHtml(r)}
-                    <div class="p-body">
-                      <div class="p-name">${escapeHtml(r.name)}</div>
-                      <div class="p-price">${money(r.price)}</div>
-                    </div>
-                  </article>`
-                )
-                .join('')}
-            </div>
+            <div class="product-grid">${related.map((r) => productCard(r)).join('')}</div>
           </div>`
         : ''
     }
   `;
+
+  rv.draftRating = 0;
+  rv.editing = null;
+  rv.replyTo = null;
+  loadReviews(p.id);
 }
+
+/* ---------------- نظرات و بررسی‌ها ---------------- */
+const rv = { productId: null, offset: 0, total: 0, shown: 0, avg: 0, count: 0, items: [], draftRating: 0, editing: null, replyTo: null };
+const RV_PAGE = 5;
+
+async function loadReviews(productId, append = false) {
+  const offset = append ? rv.items.length : 0;
+  if (!append) rv.productId = productId; // پیش از fetch تا پاسخ دیررسیدهٔ محصول قبلی رد شود
+  try {
+    const data = await api(`/api/products/${productId}/reviews?offset=${offset}`);
+    if (rv.productId !== productId) return; // ناوبری سریع — پاسخ دیررسیده نادیده گرفته می‌شود
+    rv.total = data.total;
+    rv.shown = data.shown;
+    rv.avg = data.avg;
+    rv.count = data.count;
+    rv.items = append ? rv.items.concat(data.items) : data.items;
+    renderReviews();
+  } catch (e) {
+    const box = $('#rv-list');
+    if (box) box.innerHTML = `<div class="rv-empty">بارگذاری نظرات ناموفق بود: ${escapeHtml(e.message)}</div>`;
+  }
+}
+
+function renderReviews() {
+  renderRvSummary();
+  renderRvForm();
+  renderRvList();
+}
+
+function renderRvSummary() {
+  const el = $('#rv-summary');
+  if (!el) return;
+  el.innerHTML = rv.count
+    ? starsHtml(rv.avg, rv.count, { label: 'میانگین از ۵' })
+    : '<span class="rv-no-rating">هنوز امتیازی ثبت نشده</span>';
+}
+
+function renderRvForm() {
+  const box = $('#rv-form');
+  if (!box) return;
+  if (!currentUser) {
+    box.innerHTML = `<div class="rv-login">
+      <div class="rv-login-text"><b>نظر بدهید</b><span>برای ثبت نظر، پاسخ و واکنش وارد حساب شوید.</span></div>
+      <button class="btn primary" onclick="window.rvLogin()">ورود / ثبت‌نام</button>
+    </div>`;
+    return;
+  }
+  const me = (currentUser.username || '?').trim().charAt(0);
+  box.innerHTML = `<div class="rv-form-card">
+    <div class="rv-form-head"><span class="rv-avatar me">${escapeHtml(me)}</span><b>نظر شما</b></div>
+    <div class="rv-stars" id="rv-stars" role="radiogroup" aria-label="امتیاز دهید">
+      ${[1, 2, 3, 4, 5]
+        .map(
+          (n) =>
+            `<button type="button" class="rv-star" data-n="${n}" onclick="window.rvStarPick(${n})" aria-label="${fmt(n)} ستاره">${STAR_SVG}</button>`
+        )
+        .join('')}
+    </div>
+    <input type="hidden" id="rv-rating" value="${rv.draftRating || 0}" />
+    <textarea id="rv-comment" rows="3" placeholder="تجربهٔ شما از این محصول چیست؟ (حداقل ۲ کاراکتر)"></textarea>
+    <div class="rv-form-foot">
+      <span class="rv-hint">نظر شما با نام کاربری‌تان نمایش داده می‌شود.</span>
+      <button class="btn primary" onclick="window.rvSubmit()">ثبت نظر</button>
+    </div>
+  </div>`;
+  if (rv.draftRating) $$('#rv-stars .rv-star').forEach((b, i) => b.classList.toggle('on', i < rv.draftRating));
+}
+
+const RV_LIKE_IC =
+  '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 11v9H4.5A1.5 1.5 0 0 1 3 18.5v-6A1.5 1.5 0 0 1 4.5 11H7zm0 0l3.8-6.6A2.2 2.2 0 0 1 13 6.5V9h5.2a2 2 0 0 1 2 2.4l-1.1 6.6A2.2 2.2 0 0 1 17 20H7"/></svg>';
+const RV_DISLIKE_IC =
+  '<svg viewBox="0 0 24 24" width="15" height="15" style="transform:scale(1,-1)" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 11v9H4.5A1.5 1.5 0 0 1 3 18.5v-6A1.5 1.5 0 0 1 4.5 11H7zm0 0l3.8-6.6A2.2 2.2 0 0 1 13 6.5V9h5.2a2 2 0 0 1 2 2.4l-1.1 6.6A2.2 2.2 0 0 1 17 20H7"/></svg>';
+
+function rvCard(r, isReply) {
+  const initials = (r.username || '?').trim().charAt(0);
+  const date = new Date(r.createdAt).toLocaleDateString('fa-IR', { year: 'numeric', month: 'long', day: 'numeric' });
+  const editing = rv.editing === r.id;
+  const replying = rv.replyTo === r.id;
+  const canEdit = !!r.mine;
+  const canReply = !isReply && isSeller();
+  const text = editing
+    ? `<div class="rv-edit">
+        <textarea id="rv-edit-${r.id}" rows="3">${escapeHtml(r.comment)}</textarea>
+        <div class="rv-edit-actions">
+          <button class="btn primary small" onclick="window.rvSaveEdit('${r.id}')">ذخیره</button>
+          <button class="btn ghost small" onclick="window.rvCancelEdit()">انصراف</button>
+        </div>
+      </div>`
+    : `<p class="rv-text">${escapeHtml(r.comment)}</p>`;
+  const replyForm = replying
+    ? `<div class="rv-reply-form">
+        <textarea id="rv-reply-${r.id}" rows="2" placeholder="پاسخ فروشنده به این نظر…"></textarea>
+        <div class="rv-edit-actions">
+          <button class="btn primary small" onclick="window.rvSaveReply('${r.id}')">ارسال پاسخ</button>
+          <button class="btn ghost small" onclick="window.rvCancelReply()">انصراف</button>
+        </div>
+      </div>`
+    : '';
+  const replies = (r.replies || []).map((x) => rvCard(x, true)).join('');
+  return `<div class="rv-card${isReply ? ' is-reply' : ''}${r.isSellerReply ? ' is-seller' : ''}" id="rv-${r.id}">
+    <div class="rv-avatar">${escapeHtml(initials)}</div>
+    <div class="rv-main">
+      <div class="rv-top">
+        <b class="rv-name">${escapeHtml(r.username)}</b>
+        ${r.isSellerReply ? '<span class="rv-badge seller">پاسخ فروشنده</span>' : ''}
+        ${r.demo ? '<span class="rv-badge demo" title="دادهٔ نمونه — بازخورد واقعی مشتری نیست">نمونه</span>' : ''}
+        ${r.rating ? `<span class="rv-rating">${starsHtml(r.rating, null, { num: false, small: true })}</span>` : ''}
+        <span class="rv-date">${date}</span>
+        ${r.updatedAt ? '<span class="rv-date">— ویرایش شده</span>' : ''}
+      </div>
+      ${text}
+      <div class="rv-actions">
+        <button class="rv-react like ${r.myReaction === 1 ? 'on' : ''}" onclick="window.rvReact('${r.id}', ${r.myReaction === 1 ? 0 : 1})" title="می‌پسندم" aria-label="لایک">
+          ${RV_LIKE_IC}<span>${fmt(r.likes)}</span>
+        </button>
+        <button class="rv-react dislike ${r.myReaction === -1 ? 'on' : ''}" onclick="window.rvReact('${r.id}', ${r.myReaction === -1 ? 0 : -1})" title="نمی‌پسندم" aria-label="دیسلایک">
+          ${RV_DISLIKE_IC}<span>${fmt(r.dislikes)}</span>
+        </button>
+        ${canEdit ? `<button class="rv-link" onclick="window.rvEditStart('${r.id}')">ویرایش</button><button class="rv-link danger" onclick="window.rvDelete('${r.id}')">حذف</button>` : ''}
+        ${canReply ? `<button class="rv-link seller-link" onclick="window.rvReplyStart('${r.id}')">پاسخ فروشنده</button>` : ''}
+      </div>
+      ${replyForm}
+      ${replies ? `<div class="rv-replies">${replies}</div>` : ''}
+    </div>
+  </div>`;
+}
+
+function renderRvList() {
+  const box = $('#rv-list');
+  if (!box) return;
+  if (!rv.items.length) {
+    box.innerHTML = '<div class="rv-empty">هنوز نظری ثبت نشده است — اولین نفری باشید که نظر می‌دهد.</div>';
+  } else {
+    box.innerHTML = rv.items.map((r) => rvCard(r, false)).join('');
+  }
+  const more = $('#rv-more');
+  if (more) more.hidden = rv.shown >= rv.total;
+}
+
+function findReview(id) {
+  for (const r of rv.items) {
+    if (r.id === id) return { item: r, parent: null };
+    for (const x of r.replies || []) if (x.id === id) return { item: x, parent: r };
+  }
+  return null;
+}
+
+window.rvLogin = () => openAuth('login');
+
+window.rvStarPick = (n) => {
+  rv.draftRating = n;
+  const hidden = $('#rv-rating');
+  if (hidden) hidden.value = n;
+  $$('#rv-stars .rv-star').forEach((b, i) => b.classList.toggle('on', i < n));
+};
+
+window.rvSubmit = async () => {
+  if (!currentUser) return openAuth('login');
+  const comment = ($('#rv-comment') && $('#rv-comment').value.trim()) || '';
+  const rating = Number(($('#rv-rating') && $('#rv-rating').value) || 0);
+  if (!rating) return toast('لطفاً امتیاز ۱ تا ۵ را انتخاب کنید', 'error');
+  if (comment.length < 2) return toast('متن نظر حداقل ۲ کاراکتر است', 'error');
+  try {
+    await api(`/api/products/${rv.productId}/reviews`, 'POST', { rating, comment });
+    toast('نظر شما ثبت شد');
+    rv.draftRating = 0;
+    await loadReviews(rv.productId, false);
+  } catch (e) {
+    toast(e.message, 'error');
+  }
+};
+
+window.rvReact = async (id, value) => {
+  if (!currentUser) return openAuth('login');
+  try {
+    const updated = await api(`/api/reviews/${id}/react`, 'POST', { value });
+    const apply = (r) => {
+      if (r.id !== id) return false;
+      r.likes = updated.likes;
+      r.dislikes = updated.dislikes;
+      r.myReaction = updated.myReaction;
+      return true;
+    };
+    let found = rv.items.some(apply);
+    if (!found) rv.items.forEach((r) => (r.replies || []).some(apply));
+    renderRvList();
+  } catch (e) {
+    toast(e.message, 'error');
+  }
+};
+
+window.rvEditStart = (id) => {
+  rv.editing = id;
+  rv.replyTo = null;
+  renderRvList();
+  const ta = document.getElementById('rv-edit-' + id);
+  if (ta) ta.focus();
+};
+
+window.rvCancelEdit = () => {
+  rv.editing = null;
+  renderRvList();
+};
+
+window.rvSaveEdit = async (id) => {
+  const ta = document.getElementById('rv-edit-' + id);
+  const comment = ta ? ta.value.trim() : '';
+  if (comment.length < 2) return toast('متن نظر حداقل ۲ کاراکتر است', 'error');
+  try {
+    const updated = await api(`/api/reviews/${id}`, 'PUT', { comment });
+    const f = findReview(id);
+    if (f) {
+      f.item.comment = updated.comment;
+      f.item.updatedAt = updated.updatedAt;
+    }
+    rv.editing = null;
+    renderRvList();
+    toast('نظر ویرایش شد');
+  } catch (e) {
+    toast(e.message, 'error');
+  }
+};
+
+window.rvDelete = async (id) => {
+  if (!confirm('نظر شما حذف شود؟')) return;
+  try {
+    await api(`/api/reviews/${id}`, 'DELETE');
+    const f = findReview(id);
+    if (f) {
+      if (f.parent) f.parent.replies = (f.parent.replies || []).filter((x) => x.id !== id);
+      else {
+        rv.items = rv.items.filter((x) => x.id !== id);
+        rv.total = Math.max(0, rv.total - 1);
+        if (f.item.rating != null) rv.count = Math.max(0, rv.count - 1);
+      }
+    }
+    rv.editing = null;
+    rv.replyTo = null;
+    renderRvSummary();
+    renderRvList();
+    toast('نظر حذف شد');
+  } catch (e) {
+    toast(e.message, 'error');
+  }
+};
+
+window.rvReplyStart = (id) => {
+  rv.replyTo = id;
+  rv.editing = null;
+  renderRvList();
+  const ta = document.getElementById('rv-reply-' + id);
+  if (ta) ta.focus();
+};
+
+window.rvCancelReply = () => {
+  rv.replyTo = null;
+  renderRvList();
+};
+
+window.rvSaveReply = async (id) => {
+  const ta = document.getElementById('rv-reply-' + id);
+  const comment = ta ? ta.value.trim() : '';
+  if (comment.length < 2) return toast('متن پاسخ حداقل ۲ کاراکتر است', 'error');
+  try {
+    const reply = await api(`/api/reviews/${id}/reply`, 'POST', { comment });
+    const f = findReview(id);
+    if (f && !f.parent) {
+      f.item.replies = f.item.replies || [];
+      f.item.replies.push(reply);
+    }
+    rv.replyTo = null;
+    renderRvList();
+    toast('پاسخ ثبت شد');
+  } catch (e) {
+    toast(e.message, 'error');
+  }
+};
+
+window.rvMore = () => loadReviews(rv.productId, true);
 
 /* ---------------- سبد خرید ---------------- */
 window.addToCart = (id, qty = 1) => {
   const p = productById(id);
-  if (!p || stockOf(p) <= 0) return toast('این محصول موجود نیست', 'error');
+  if (!p || stockOf(p) <= 0) {
+    toast('این محصول موجود نیست', 'error');
+    return false;
+  }
   qty = Math.max(1, Math.floor(Number(qty) || 1));
   const line = cart.find((c) => c.productId === id);
   const current = line ? line.quantity : 0;
-  if (current + qty > stockOf(p)) return toast('بیشتر از موجودی انبار نمی‌توان سفارش داد', 'error');
+  if (current + qty > stockOf(p)) {
+    toast('بیشتر از موجودی انبار نمی‌توان سفارش داد', 'error');
+    return false;
+  }
   if (line) line.quantity += qty;
   else cart.push({ productId: id, quantity: qty });
   renderCart();
   toast('به سبد اضافه شد');
+  return true;
+};
+
+// افزودن از کارت محصول با بازخورد بصری موقت روی خود دکمه
+window.addFromCard = (btn, id) => {
+  if (!btn || btn.dataset.busy) return;
+  if (!addToCart(id)) return;
+  const original = btn.innerHTML;
+  btn.dataset.busy = '1';
+  btn.classList.add('added');
+  btn.innerHTML = '<svg class="btn-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12.5l5 5 10-11"/></svg><span>اضافه شد</span>';
+  setTimeout(() => {
+    btn.innerHTML = original;
+    btn.classList.remove('added');
+    delete btn.dataset.busy;
+  }, 1300);
 };
 
 window.changeCartQty = (id, delta) => {

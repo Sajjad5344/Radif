@@ -1,3 +1,4 @@
 node_modules/
-data/db.json
+# دادهٔ اجرایی: db.json + تصاویر کپی‌شدهٔ seed (همه با seed بازتولید می‌شوند)
+data/
 *.log

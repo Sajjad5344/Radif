@@ -1588,7 +1588,7 @@ td { padding: 13px 16px; line-height: 1.7; }
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
   overflow: hidden; min-height: 1.8em;
 }
-.p-meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; border-top: none; padding-top: 0; }
+.p-meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; border-top: none; padding-top: 0; }
 .p-body .btn.full { margin-top: auto; padding-top: 12px; padding-bottom: 12px; }
 .badge { font-size: 11.5px; font-weight: 800; letter-spacing: 0.3px; padding: 4px 11px; border-radius: 999px; }
 .badge.green { background: rgba(51, 75, 66, 0.13); color: var(--green); border: 1px solid rgba(51, 75, 66, 0.3); }
@@ -1605,3 +1605,317 @@ td { padding: 13px 16px; line-height: 1.7; }
   min-height: 26px; margin-bottom: 20px;
 }
 .empty { padding: clamp(30px, 5vw, 52px); text-align: center; color: var(--muted); font-size: 15px; font-weight: 600; }
+
+
+/* ═══════════════════════════════════════════════════════════════
+   لایهٔ ارتقا (ردیف ۱۱): سرریز متن · کارت حرفه‌ای · فیلتر پیشرفته
+   پس‌زمینهٔ چندلایه · هشدار موجودی · سیستم نظرات
+   ═══════════════════════════════════════════════════════════════ */
+
+/* ── ۱) سخت‌سازی سرریز متن در سراسر سایت ── */
+.btn { white-space: nowrap; }
+.nav-btn { white-space: nowrap; }
+.cart-item .top { flex-wrap: wrap; }
+.cart-item .top b { min-width: 0; overflow-wrap: anywhere; }
+.cart-item .top > span { white-space: nowrap; }
+.qty-row { flex-wrap: wrap; row-gap: 8px; }
+.qty-row .btn { flex-shrink: 0; }
+.qty-row .line-total { white-space: nowrap; }
+.p-name, .p-desc, .rv-text { overflow-wrap: anywhere; }
+.p-price, .pp-price, .cart-total, .stat-card .value, .inv-total-row, .order-total-row { overflow-wrap: anywhere; }
+.user-chip { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.subnav { overflow-x: auto; }
+.subnav button { flex-shrink: 0; }
+img { max-width: 100%; }
+td, th { overflow-wrap: anywhere; }
+.table-wrap table { min-width: 560px; }
+.view > * { min-width: 0; }
+.p-body, .pp-info, .pp-gallery, .co-summary, .cart-foot, .drawer-head { min-width: 0; }
+@media (max-width: 900px) {
+  .topbar { grid-template-columns: auto auto; justify-content: space-between; }
+  .brand { grid-column: 1; grid-row: 1; }
+  .top-actions { grid-column: 2; grid-row: 1; justify-self: end; }
+  .main-nav { grid-column: 1 / -1; grid-row: 2; justify-self: center; width: auto; max-width: 100%; overflow-x: auto; }
+  .cart-drawer { width: min(430px, 100vw); }
+  .qty-row .line-total { margin-inline-start: auto; }
+}
+@media (max-width: 420px) {
+  .qty-row { gap: 7px; }
+  .qty-row .btn.small { padding: 7px 12px; font-size: 12.5px; }
+}
+
+/* ── ۲) پس‌زمینهٔ چندلایهٔ چندرنگ با الگوی نرم ── */
+body {
+  background:
+    radial-gradient(1100px 640px at 92% -8%, rgba(231, 111, 54, 0.13), transparent 62%),
+    radial-gradient(860px 620px at -12% 26%, rgba(51, 75, 66, 0.10), transparent 58%),
+    radial-gradient(1000px 760px at 45% 112%, rgba(201, 123, 53, 0.12), transparent 62%),
+    radial-gradient(760px 540px at 55% 46%, rgba(251, 244, 228, 0.65), transparent 72%),
+    var(--bg);
+  background-attachment: fixed;
+}
+:root[data-theme='dark'] body {
+  background:
+    radial-gradient(1100px 640px at 92% -8%, rgba(231, 111, 54, 0.17), transparent 62%),
+    radial-gradient(860px 620px at -12% 26%, rgba(70, 90, 140, 0.13), transparent 58%),
+    radial-gradient(1000px 760px at 45% 112%, rgba(231, 162, 60, 0.10), transparent 62%),
+    var(--bg);
+  background-attachment: fixed;
+}
+body::before {
+  content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background-image: radial-gradient(rgba(88, 61, 46, 0.055) 1.1px, transparent 1.1px);
+  background-size: 27px 27px;
+  -webkit-mask-image: radial-gradient(ellipse 92% 82% at 50% 32%, black 34%, transparent 100%);
+  mask-image: radial-gradient(ellipse 92% 82% at 50% 32%, black 34%, transparent 100%);
+}
+:root[data-theme='dark'] body::before {
+  background-image: radial-gradient(rgba(244, 231, 206, 0.05) 1.1px, transparent 1.1px);
+}
+/* هویت بخش‌ها: شفافیت سطوح تا پس‌زمینه در همه‌جا دیده شود */
+.hero { background: linear-gradient(140deg, rgba(251, 244, 228, 0.92) 12%, rgba(239, 227, 202, 0.9) 95%); }
+:root[data-theme='dark'] .hero { background: linear-gradient(140deg, rgba(42, 33, 26, 0.92), rgba(53, 43, 34, 0.88)); }
+
+/* ── ۳) فیلترهای پیشرفته ── */
+.filters-head { display: flex; align-items: center; gap: 9px; color: var(--gold-ink); }
+.filters-head h3 { margin: 0; font-size: 15px; font-weight: 800; letter-spacing: 0.4px; color: var(--ink); border: none; padding: 0; }
+.f-title {
+  font-size: 11.5px; font-weight: 800; letter-spacing: 1.7px; color: var(--gold-ink);
+  margin: 22px 0 11px; padding-bottom: 8px; border-bottom: 1px dashed var(--line);
+}
+.price-presets { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
+.price-chip {
+  font: inherit; font-size: 12px; font-weight: 700; padding: 6px 12px;
+  border-radius: 999px; border: 1px solid var(--line-strong);
+  background: var(--surface); color: var(--ink); cursor: pointer;
+  transition: all var(--t-fast) var(--ease);
+}
+.price-chip:hover { transform: translateY(-1px); border-color: var(--brand); color: var(--gold-ink); }
+.price-chip.active {
+  background: linear-gradient(140deg, #E76F36, #D05E2A); color: #FFF9F0;
+  border-color: transparent; box-shadow: 0 6px 14px -8px rgba(231, 111, 54, 0.7);
+}
+.seg {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
+  background: var(--surface-2); border: 1px solid var(--line);
+  border-radius: 13px; padding: 4px;
+}
+.seg-btn {
+  font: inherit; font-size: 12.5px; font-weight: 700; padding: 9px 6px;
+  border: none; background: transparent; color: var(--muted);
+  border-radius: 10px; cursor: pointer;
+  transition: all var(--t-fast) var(--ease);
+}
+.seg-btn:hover { color: var(--ink); }
+.seg-btn.active {
+  background: linear-gradient(140deg, #E76F36, #D05E2A); color: #FFF9F0;
+  box-shadow: 0 5px 14px -7px rgba(231, 111, 54, 0.75);
+}
+.results-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.active-chips { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+.f-chip {
+  display: inline-flex; align-items: center; gap: 7px;
+  font: inherit; font-size: 12.5px; font-weight: 700; padding: 6px 13px;
+  border-radius: 999px; background: rgba(231, 111, 54, 0.12);
+  border: 1px solid rgba(231, 111, 54, 0.38); color: var(--gold-ink);
+  cursor: pointer; transition: all var(--t-fast) var(--ease);
+}
+.f-chip:hover { background: rgba(231, 111, 54, 0.24); transform: translateY(-1px); }
+.f-chip-x { font-size: 15px; line-height: 1; opacity: 0.65; }
+.f-chip:hover .f-chip-x { opacity: 1; }
+
+/* ── ۴) کارت محصول حرفه‌ای ── */
+.p-media { position: relative; overflow: hidden; }
+.p-media .p-thumb { height: auto; aspect-ratio: 4 / 3; border: none; border-radius: 0; }
+.p-badges {
+  position: absolute; top: 12px; inset-inline-start: 12px; z-index: 3;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 7px;
+  pointer-events: none;
+}
+.p-badge {
+  position: static; display: inline-block;
+  font-size: 10.5px; font-weight: 800; letter-spacing: 0.5px;
+  padding: 5px 12px; border-radius: 999px; border: none;
+  box-shadow: 0 6px 16px -8px rgba(0, 0, 0, 0.45);
+}
+.p-badge.b-new { background: linear-gradient(140deg, #3E5B4F, #334B42); color: #EAF3EE; }
+.p-badge.b-best { background: linear-gradient(140deg, #E76F36, #C0503A); color: #FFF7EC; }
+.p-badge.b-low {
+  background: linear-gradient(140deg, #F0A468, #C97B35); color: #3A2A1E;
+  animation: lowPulse 2.2s ease-in-out infinite;
+}
+@keyframes lowPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(231, 111, 54, 0.45); } 55% { box-shadow: 0 0 0 7px rgba(231, 111, 54, 0); } }
+.p-media .p-out {
+  position: absolute; inset: 0; z-index: 2; display: grid; place-items: center;
+  background: rgba(43, 32, 25, 0.5); backdrop-filter: blur(2px) grayscale(0.7);
+}
+.p-media .p-out span {
+  background: rgba(251, 244, 228, 0.95); color: #583D2E;
+  font-size: 13px; font-weight: 800; letter-spacing: 1px;
+  padding: 9px 22px; border-radius: 999px;
+}
+.product-card.out .p-thumb img { filter: grayscale(0.65) opacity(0.8); }
+.p-rate { display: flex; align-items: center; gap: 4px; }
+.p-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  flex-wrap: wrap; margin-top: auto; padding-top: 13px; border-top: 1px dashed var(--line);
+}
+.p-foot .p-price { flex: 1 1 auto; min-width: 0; }
+.p-foot .p-price { font-size: 20.5px; font-weight: 800; letter-spacing: -0.5px; font-variant-numeric: tabular-nums; line-height: 1.5; }
+.p-add { padding: 9px 16px; font-size: 13.5px; font-weight: 800; border-radius: 11px; }
+.p-add.added { background: linear-gradient(140deg, #3E5B4F, #334B42); color: #EAF3EE; }
+.p-add .btn-ic { width: 16px; height: 16px; }
+.p-add { display: inline-flex; align-items: center; gap: 7px; }
+@media (min-width: 901px) {
+  #shop-grid .product-card:first-child:nth-last-child(n+2) .p-media { min-height: 100%; border-inline-end: 1px solid var(--line); }
+  #shop-grid .product-card:first-child:nth-last-child(n+2) .p-thumb { height: 100%; aspect-ratio: auto; border: none; }
+  #shop-grid .product-card:first-child:nth-last-child(n+2) .p-body { padding: 26px 28px; justify-content: center; gap: 12px; }
+  #shop-grid .product-card:first-child:nth-last-child(n+2) .p-name { font-size: 21px; }
+  #shop-grid .product-card:first-child:nth-last-child(n+2) .p-foot .p-price { font-size: 26px; }
+}
+
+/* ── ۵) ستاره‌های امتیاز (SVG، بدون ایموجی) ── */
+.stars { position: relative; display: inline-flex; vertical-align: middle; line-height: 0; }
+.stars-track, .stars-fill { display: inline-flex; gap: 2px; }
+.stars-track { color: rgba(88, 61, 46, 0.24); }
+:root[data-theme='dark'] .stars-track { color: rgba(244, 231, 206, 0.24); }
+.stars-fill { position: absolute; inset-inline-start: 0; top: 0; overflow: hidden; color: #E7A23C; white-space: nowrap; }
+.star { width: 15px; height: 15px; fill: currentColor; flex: none; }
+.stars.small .star { width: 13px; height: 13px; }
+.stars-num { font-size: 12.5px; font-weight: 700; color: var(--muted); margin-inline-start: 7px; line-height: 1; }
+.stars-label { font-size: 12.5px; color: var(--muted); margin-inline-start: 7px; }
+.pp-rate { display: flex; align-items: center; gap: 4px; margin: -2px 0 4px; }
+
+/* ── ۶) هشدار موجودی ── */
+.stock-warn {
+  display: flex; align-items: center; gap: 9px;
+  padding: 11px 15px; border-radius: 13px;
+  font-size: 13.5px; font-weight: 800; margin: 3px 0;
+}
+.stock-warn svg { flex: none; }
+.stock-warn.low {
+  background: linear-gradient(135deg, rgba(231, 111, 54, 0.15), rgba(201, 123, 53, 0.1));
+  border: 1px solid rgba(231, 111, 54, 0.42); color: var(--gold-ink);
+}
+.stock-warn.out {
+  background: rgba(192, 80, 58, 0.1);
+  border: 1.5px dashed rgba(192, 80, 58, 0.5); color: var(--red);
+}
+
+/* ── ۷) سیستم نظرات و بررسی‌ها ── */
+.reviews-block {
+  grid-column: 1 / -1; margin-top: 36px;
+  background: var(--surface); border: 1px solid var(--line);
+  border-radius: 20px; padding: clamp(20px, 3vw, 32px);
+  box-shadow: var(--shadow-1);
+}
+.rv-title-row {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 14px; flex-wrap: wrap; margin-bottom: 18px;
+  padding-bottom: 15px; border-bottom: 1px solid var(--line);
+}
+.rv-title-row h3 { margin: 0; font-size: 19px; font-weight: 800; letter-spacing: -0.3px; }
+.rv-summary { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.rv-no-rating { font-size: 12.5px; color: var(--muted); }
+.rv-form-card {
+  background: var(--surface-2); border: 1px solid var(--line);
+  border-radius: 16px; padding: 18px; margin-bottom: 24px;
+  display: flex; flex-direction: column; gap: 13px;
+}
+.rv-form-head { display: flex; align-items: center; gap: 10px; font-size: 14.5px; }
+.rv-stars { display: flex; gap: 7px; }
+.rv-star {
+  border: none; background: transparent; padding: 2px; cursor: pointer;
+  color: rgba(88, 61, 46, 0.24); line-height: 0;
+  transition: transform var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+}
+:root[data-theme='dark'] .rv-star { color: rgba(244, 231, 206, 0.26); }
+.rv-star .star { width: 25px; height: 25px; fill: currentColor; }
+.rv-star.on { color: #E7A23C; }
+.rv-star:hover { transform: translateY(-2px) scale(1.09); color: #E7A23C; }
+.rv-form-card textarea, .rv-edit textarea, .rv-reply-form textarea {
+  width: 100%; resize: vertical; min-height: 74px; font: inherit;
+  font-size: 14px; line-height: 1.9; padding: 12px 14px;
+}
+.rv-form-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.rv-hint { font-size: 12px; color: var(--muted); }
+.rv-login {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 14px; flex-wrap: wrap; background: var(--surface-2);
+  border: 1.5px dashed var(--line-strong); border-radius: 16px;
+  padding: 16px 20px; margin-bottom: 24px;
+}
+.rv-login-text { display: flex; flex-direction: column; gap: 4px; }
+.rv-login-text b { font-size: 15px; font-weight: 800; }
+.rv-login-text span { font-size: 13px; color: var(--muted); }
+.rv-list { display: flex; flex-direction: column; gap: 14px; }
+.rv-card {
+  display: flex; gap: 13px; background: var(--surface);
+  border: 1px solid var(--line); border-radius: 16px;
+  padding: 16px 18px;
+  transition: border-color var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease);
+}
+.rv-card:hover { border-color: rgba(231, 111, 54, 0.32); box-shadow: var(--shadow-1); }
+.rv-avatar {
+  width: 40px; height: 40px; border-radius: 13px; flex: none;
+  display: grid; place-items: center;
+  font-weight: 800; font-size: 16px; color: #FFF7EC;
+  background: linear-gradient(140deg, #E76F36, #C0503A);
+  box-shadow: 0 6px 14px -8px rgba(231, 111, 54, 0.7);
+}
+.rv-avatar.me { background: linear-gradient(140deg, #3E5B4F, #26382F); }
+.rv-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 9px; }
+.rv-top { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+.rv-name { font-size: 14.5px; font-weight: 800; }
+.rv-badge { font-size: 10.5px; font-weight: 800; letter-spacing: 0.3px; padding: 3px 10px; border-radius: 999px; }
+.rv-badge.seller { background: linear-gradient(140deg, #3E5B4F, #26382F); color: #EAF3EE; }
+.rv-badge.demo { background: rgba(120, 100, 90, 0.12); color: #78645A; border: 1px dashed rgba(120, 100, 90, 0.45); }
+.rv-date { font-size: 11.5px; color: var(--muted); }
+.rv-text { margin: 0; font-size: 14px; line-height: 2; color: var(--ink); }
+.rv-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.rv-react {
+  display: inline-flex; align-items: center; gap: 6px;
+  font: inherit; font-size: 12.5px; font-weight: 700;
+  color: var(--muted); background: var(--surface-2);
+  border: 1px solid var(--line); border-radius: 999px;
+  padding: 5px 13px; cursor: pointer;
+  transition: all var(--t-fast) var(--ease);
+}
+.rv-react:hover { border-color: var(--line-strong); color: var(--ink); transform: translateY(-1px); }
+.rv-react.like.on { background: rgba(231, 111, 54, 0.14); border-color: rgba(231, 111, 54, 0.55); color: var(--gold-ink); }
+.rv-react.dislike.on { background: rgba(192, 80, 58, 0.12); border-color: rgba(192, 80, 58, 0.55); color: var(--red); }
+.rv-link {
+  font: inherit; font-size: 12.5px; font-weight: 700; color: var(--muted);
+  background: none; border: none; padding: 5px 9px;
+  border-radius: 9px; cursor: pointer;
+  transition: all var(--t-fast) var(--ease);
+}
+.rv-link:hover { color: var(--ink); background: var(--surface-2); }
+.rv-link.danger:hover { color: var(--red); background: rgba(192, 80, 58, 0.1); }
+.rv-link.seller-link { color: var(--green); }
+.rv-link.seller-link:hover { background: rgba(51, 75, 66, 0.12); color: var(--green); }
+.rv-replies {
+  display: flex; flex-direction: column; gap: 10px;
+  margin-top: 6px; padding-inline-start: 15px;
+  border-inline-start: 2px solid rgba(51, 75, 66, 0.4);
+}
+.rv-card.is-reply {
+  background: linear-gradient(180deg, rgba(51, 75, 66, 0.06), rgba(51, 75, 66, 0.015));
+  border-color: rgba(51, 75, 66, 0.32); padding: 14px 16px;
+}
+.rv-card.is-reply .rv-avatar { width: 33px; height: 33px; font-size: 14px; border-radius: 11px; background: linear-gradient(140deg, #3E5B4F, #26382F); }
+.rv-card.is-seller { border-color: rgba(51, 75, 66, 0.48); }
+.rv-edit, .rv-reply-form { display: flex; flex-direction: column; gap: 9px; }
+.rv-edit-actions { display: flex; gap: 8px; }
+.rv-empty {
+  text-align: center; color: var(--muted); font-size: 14px;
+  padding: 34px 16px; border: 1.5px dashed var(--line-strong);
+  border-radius: 16px; background: var(--surface);
+}
+.rv-more-row { display: flex; justify-content: center; margin-top: 20px; }
+@media (max-width: 560px) {
+  .rv-card { padding: 14px; gap: 10px; }
+  .rv-avatar { width: 34px; height: 34px; font-size: 14px; border-radius: 11px; }
+  .rv-form-foot { flex-direction: column; align-items: stretch; }
+  .rv-form-foot .btn { width: 100%; }
+}
