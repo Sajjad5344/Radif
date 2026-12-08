@@ -82,7 +82,8 @@ test('بارگذاری صفحه بدون خطای JS + تم پیش‌فرض تا
   assert.ok(doc.querySelectorAll('#shop-grid .product-card').length > 0, 'cards rendered');
   assert.equal(doc.querySelector('link[href*="playfair"]'), null);
   assert.equal(doc.querySelector('link[href*="noto"]'), null);
-  assert.ok(doc.querySelector('link[href*="/fonts/"]'), 'vazirmatn link present');
+  assert.ok(doc.querySelector('link[href="style.css"]'), 'main stylesheet link');
+  assert.equal(doc.querySelector('link[href*="index.css"]'), null, 'broken font css link removed');
   dom.window.close();
 });
 

@@ -40,6 +40,10 @@ test('آمار سراسری: جمع درآمد/سود شامل حمل است', (
   assert.equal(s.totalSales, 289000 + 50000); // لغو‌شده حساب نمی‌شود
   assert.equal(s.totalCost, 150000);
   assert.equal(s.totalProfit, (200000 - 120000) + 20000); // سود کالایی، بدون ارسال
+  // تطبیق کامل: دریافتی کل = بهای تمام‌شده + سود + درآمد ارسال
+  assert.equal(s.goodsSales, 200000 + 50000);
+  assert.equal(s.deliveryIncome, 89000);
+  assert.equal(s.totalSales, s.totalCost + s.totalProfit + s.deliveryIncome);
   assert.equal(s.itemsSold, 3); // آیتم‌های فاکتور لغو‌شده شمرده نمی‌شود
   assert.equal(s.inventoryValue, 3 * 1000 + 20 * 2000); // بهای خرید موجودی
 });

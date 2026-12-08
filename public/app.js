@@ -897,9 +897,9 @@ async function renderStats() {
     : '';
 
   $('#stat-cards').innerHTML = alertHtml + `
-    <div class="stat-card"><div class="label">مجموع فروش</div><div class="value blue">${money(stats.totalSales)}</div><div class="sub">${fmt(stats.invoiceCount)} فاکتور · ${fmt(stats.itemsSold)} قلم فروش</div></div>
-    <div class="stat-card"><div class="label">مقدار خرید (بهای کالای فروخته‌شده)</div><div class="value amber">${money(stats.totalCost)}</div><div class="sub">بهای تمام‌شده اجناس فروخته‌شده</div></div>
-    <div class="stat-card"><div class="label">سود خالص</div><div class="value green">${money(stats.totalProfit)}</div><div class="sub">حاشیهٔ سود کالاها — بدون هزینهٔ ارسال</div></div>
+    <div class="stat-card hero-stat"><div class="label">مجموع فروش (دریافتی کل)</div><div class="value blue">${money(stats.totalSales)}</div><div class="sub">کالا: ${money(stats.goodsSales)} · ارسال: ${money(stats.deliveryIncome)}<br/>${fmt(stats.invoiceCount)} فاکتور · ${fmt(stats.itemsSold)} قلم فروش</div></div>
+    <div class="stat-card"><div class="label">مقدار خرید (بهای کالای فروخته‌شده)</div><div class="value amber">${money(stats.totalCost)}</div><div class="sub">بهای تمام‌شدهٔ اجناس فروخته‌شده</div></div>
+    <div class="stat-card"><div class="label">سود خالص</div><div class="value green">${money(stats.totalProfit)}</div><div class="sub">فروش کالا ${money(stats.goodsSales)} − بهای تمام‌شده ${money(stats.totalCost)}<br/>ارسال در این عدد حساب نمی‌شود</div></div>
     <div class="stat-card"><div class="label">ارزش موجودی انبار</div><div class="value">${money(stats.inventoryValue)}</div><div class="sub">به قیمت خرید · ${fmt(stats.productCount)} محصول</div></div>
     <div class="stat-card"><div class="label">کالاهای کم‌موجودی</div><div class="value ${stats.lowStock > 0 ? 'red' : ''}">${fmt(stats.lowStock)}</div><div class="sub">موجودی ${fmt(th)} یا کمتر</div></div>
   `;

@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ردیف | فروشگاه و مدیریت فروش</title>
   <script>document.documentElement.dataset.theme = localStorage.getItem('radif_theme') || 'light';</script>
-  <link rel="stylesheet" href="/fonts/index.css" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -50,13 +49,38 @@
   <main id="view-shop" class="view active">
     <section class="hero">
       <div class="hero-inner">
-        <p class="hero-kicker">مجموعهٔ این هفته</p>
-        <h2>چیزهای خوب، با حوصله انتخاب شده‌اند</h2>
-        <form id="shop-search-form" class="hero-search">
-          <svg class="search-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-          <input type="search" id="shop-search" placeholder="جستجو در میان محصولات…" />
-          <button class="btn primary" type="submit">جستجو</button>
-        </form>
+        <div class="hero-copy">
+          <p class="hero-kicker">منتخب این هفته</p>
+          <h2>چیزهای <em>خوب</em>، با حوصله انتخاب شده‌اند</h2>
+          <p class="hero-sub">از الکترونیک تا خوراکی — قیمت منصفانه، موجودی شفاف و ارسال به سراسر ایران.</p>
+          <form id="shop-search-form" class="hero-search">
+            <svg class="search-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+            <input type="search" id="shop-search" placeholder="جستجو در میان محصولات…" />
+            <button class="btn primary" type="submit">جستجو</button>
+          </form>
+          <div class="hero-chips">
+            <span class="chip-label">پرطرفدار:</span>
+            <button type="button" class="hero-chip" onclick="location.hash='#/search?q=الکترونیک'">الکترونیک</button>
+            <button type="button" class="hero-chip" onclick="location.hash='#/search?q=خوراکی'">خوراکی</button>
+            <button type="button" class="hero-chip" onclick="location.hash='#/search?q=پوشاک'">پوشاک</button>
+            <button type="button" class="hero-chip" onclick="location.hash='#/search?q=لوازم خانگی'">لوازم خانگی</button>
+          </div>
+        </div>
+        <div class="hero-art" aria-hidden="true">
+          <div class="art-panel">
+            <div class="art-dots"></div>
+            <div class="art-stat"><b>+۱۰</b><span>محصول متنوع</span></div>
+            <div class="art-card art-card-a">
+              <span class="art-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/></svg></span>
+              <span><b>ارسال سریع</b><small>پیک، پست یا تحویل حضوری</small></span>
+            </div>
+            <div class="art-card art-card-b">
+              <span class="art-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18"/><path d="M7 15h4"/></svg></span>
+              <span><b>پرداخت در محل</b><small>بدون کارت و درگاه، هنگام تحویل</small></span>
+            </div>
+            <div class="art-ring"></div>
+          </div>
+        </div>
       </div>
     </section>
 

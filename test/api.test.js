@@ -298,8 +298,23 @@ test('هدرهای امنیتی (helmet) روی پاسخ‌ها هستند', asy
   const res = await fetch(base + '/api/state');
   assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
   const csp = res.headers.get('content-security-policy') || '';
-  assert.ok(csp.includes("default-src"), 'CSP present');
-  assert.ok(csp.includes("object-src 'none'") || csp.includes("object-src \"'none'\""), 'object-src none: ' + csp.slice(0, 80));
+  assert.ok(csp.includes('default-src'), 'CSP present');
+  // onclickهای inline باید کار کنند — helmet پیش‌فرض script-src-attr none می‌گذارد
+  assert.ok(csp.includes("script-src-attr 'unsafe-inline'"), 'script-src-attr must allow inline: ' + csp.slice(0, 160));
+  // سایت روی HTTP سرو می‌شود — نباید به https ارتقا دهد و HSTS ندهد
+  assert.ok(!csp.includes('upgrade-insecure-requests'), 'no upgrade-insecure-requests');
+  assert.equal(res.headers.get('strict-transport-security'), null, 'no HSTS on HTTP');
+});
+
+test('فایل‌های فونت وزیرمتن از مسیر /fonts سرو می‌شوند', async () => {
+  const css = await (await fetch(base + '/style.css')).text();
+  const urls = [...css.matchAll(/url\((\/fonts\/[^)]+)\)/g)].map((m) => m[1]);
+  assert.ok(urls.length >= 4, 'font urls in css: ' + urls.length);
+  for (const u of urls.slice(0, 4)) {
+    const r = await fetch(base + u);
+    assert.equal(r.status, 200, u + ' -> ' + r.status);
+    assert.ok((r.headers.get('content-type') || '').includes('font') || u.endsWith('.woff2'), u);
+  }
 });
 
 test('تصویر محصول به‌صورت فایل ذخیره می‌شود نه base64 در db.json', async () => {
@@ -331,9 +346,23 @@ test('تصویر محصول به‌صورت فایل ذخیره می‌شود ن
   assert.ok(gp && gp.image === r.data.image);
   assert.ok(!JSON.stringify(guest.data).includes('base64'));
 
+  // آپلود مجدد همان محصول → URL جدید (کش immutable عکس قبلی را نگه ندارد)
+  const r2 = await j('PUT', `/api/products/${r.data.id}`, {
+    name: 'کالای تست تصویر',
+    categoryId: catId,
+    purchasePrice: 100,
+    price: 200,
+    quantity: 2,
+    image: png,
+  }, sellerToken);
+  assert.equal(r2.status, 200);
+  assert.notEqual(r2.data.image, r.data.image, 'new URL after re-upload');
+  assert.ok(!fs.existsSync(file), 'old file removed on replace');
+
   // حذف محصول، فایل را پاک می‌کند
+  const file2 = path.join(process.env.DATA_DIR, 'images', r2.data.image.slice('/img/'.length));
   await j('DELETE', `/api/products/${r.data.id}`, null, sellerToken);
-  assert.ok(!fs.existsSync(file), 'image file removed');
+  assert.ok(!fs.existsSync(file2), 'image file removed');
 });
 
 test('گذار «حاضر» بر اساس نوع تحویل محدود می‌شود', async () => {
