@@ -2,3 +2,4 @@ node_modules/
 # دادهٔ اجرایی: db.json + تصاویر کپی‌شدهٔ seed (همه با seed بازتولید می‌شوند)
 data/
 *.log
+.env

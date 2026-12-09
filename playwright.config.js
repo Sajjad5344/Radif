@@ -18,6 +18,6 @@ module.exports = {
     command: 'node server.js',
     url: 'http://127.0.0.1:3100',
     reuseExistingServer: !process.env.CI,
-    env: { PORT: '3100', DATA_DIR: 'data/e2e' },
+    env: { PORT: '3100', DATA_DIR: 'data/e2e', SEED_DEMO: '1' },
   },
 };

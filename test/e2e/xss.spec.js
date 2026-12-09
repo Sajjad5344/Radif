@@ -9,10 +9,43 @@ if (process.env.E2E) {
     return (await res.json()).token;
   }
 
+  // ثبت نظر نیازمند «خریدار تأییدشده» است: سفارش delivered/handed شامل همین محصول
+  async function ensureVerifiedPurchase(request, pid) {
+    const bTok = await loginToken(request, 'buyer', '1234');
+    const auth = { authorization: 'Bearer ' + bTok };
+    // اجرای مجدد: نظر قبلی همین کاربر ابتدا حذف می‌شود (وگرنه 409)
+    const revs = await (await request.get(`/api/products/${pid}/reviews`, { headers: auth })).json();
+    const mine = revs.items.find((i) => i.mine);
+    if (mine) await request.delete(`/api/reviews/${mine.id}`, { headers: auth });
+    // در صورت نبود سفارش تحویل‌شده، خرید و تحویل کامل
+    const st = await (await request.get('/api/state', { headers: auth })).json();
+    const has = (st.myInvoices || []).some(
+      (inv) => (inv.status === 'delivered' || inv.status === 'handed') &&
+        (inv.items || []).some((it) => it.productId === pid)
+    );
+    if (!has) {
+      const co = await request.post('/api/orders/checkout', {
+        headers: auth,
+        data: { items: [{ id: pid, quantity: 1 }], checkout: { phone: '09121234567', delivery: 'pickup' } },
+      });
+      expect(co.status()).toBe(201);
+      const oid = (await co.json()).id;
+      const sTok = await loginToken(request, 'seller', '1234');
+      for (const status of ['confirmed', 'ready', 'delivered']) {
+        const r = await request.put(`/api/orders/${oid}/status`, {
+          headers: { authorization: 'Bearer ' + sTok },
+          data: { status },
+        });
+        expect(r.status()).toBe(200);
+      }
+    }
+    return bTok;
+  }
+
   test('نظر مخرب به‌صورت متن نمایش داده می‌شود؛ هیچ اسکریپتی اجرا یا تزریق نمی‌شود', async ({ page, request }) => {
-    const token = await loginToken(request, 'buyer', '1234');
     const state = await (await request.get('/api/state')).json();
     const pid = state.products[0].id;
+    const token = await ensureVerifiedPurchase(request, pid);
 
     await page.goto('/');
     await page.evaluate((t) => localStorage.setItem('radif_token', t), token);
@@ -24,6 +57,7 @@ if (process.env.E2E) {
     await page.fill('#rv-comment', payload);
     await page.click('[data-action="rv-submit"]');
     await expect(page.locator('#reviews-block .rv-card').first()).toContainText('<img src=x', { timeout: 10000 });
+    await expect(page.locator('#reviews-block .rv-card').first()).toContainText('خریدار تأییدشده');
 
     // متن خام به‌صورت literal — نه المان، نه اجرا
     const pwned = await page.evaluate(() => window.__pwned || window.__pwned2 || null);

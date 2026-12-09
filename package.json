@@ -13,10 +13,11 @@
   "dependencies": {
     "@fontsource/vazirmatn": "^5.3.1",
     "express": "^4.21.2",
+    "express-rate-limit": "^8.7.5",
     "helmet": "^8.3.0"
   },
   "devDependencies": {
-    "jsdom": "^31.0.1",
-    "@playwright/test": "^1.49.1"
+    "@playwright/test": "^1.49.1",
+    "jsdom": "^31.0.1"
   }
 }

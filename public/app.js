@@ -1575,6 +1575,7 @@ function rvCard(r, isReply) {
         <b class="rv-name">${escapeHtml(r.username)}</b>
         ${r.isSellerReply ? '<span class="rv-badge seller">پاسخ فروشنده</span>' : ''}
         ${r.demo ? '<span class="rv-badge demo" title="دادهٔ نمونه — بازخورد واقعی مشتری نیست">نمونه</span>' : ''}
+        ${r.verified ? '<span class="rv-badge verified" title="این کاربر این محصول را خریداری کرده است">خریدار تأییدشده</span>' : ''}
         ${r.rating ? `<span class="rv-rating">${starsHtml(r.rating, null, { num: false, small: true })}</span>` : ''}
         <span class="rv-date">${date}</span>
         ${r.updatedAt ? '<span class="rv-date">— ویرایش شده</span>' : ''}

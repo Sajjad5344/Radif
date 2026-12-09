@@ -1870,6 +1870,7 @@ body::before {
 .rv-badge { font-size: 10.5px; font-weight: 800; letter-spacing: 0.3px; padding: 3px 10px; border-radius: 999px; }
 .rv-badge.seller { background: linear-gradient(140deg, #3E5B4F, #26382F); color: #EAF3EE; }
 .rv-badge.demo { background: rgba(120, 100, 90, 0.12); color: #78645A; border: 1px dashed rgba(120, 100, 90, 0.45); }
+.rv-badge.verified { background: linear-gradient(140deg, #E76F36, #C75B28); color: #FFF6EC; }
 .rv-date { font-size: 11.5px; color: var(--muted); }
 .rv-text { margin: 0; font-size: 14px; line-height: 2; color: var(--ink); }
 .rv-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }

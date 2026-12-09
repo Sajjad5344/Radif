@@ -81,14 +81,6 @@ let token, sellerToken, state, pid, cat, reviewId, orderId;
     ok('ساخت محصول فروشنده', pr.status === 201);
     pid = (await pr.json()).id;
 
-    // --- نظر با payload ---
-    const rv = await post(`/api/products/${pid}/reviews`, { rating: 5,
-      comment: '<img src=x onerror="window.__pwned=1">تست' }, token);
-    ok('نظر با payload ثبت می‌شود', rv.status === 201);
-    reviewId = (await rv.json()).id;
-    const rvlist = await (await fetch(B + `/api/products/${pid}/reviews`)).json();
-    ok('comment در API خام', rvlist.items.some(i => i.comment.includes('onerror')));
-
     // --- تسویه (ساختار واقعی client) ---
     const co = await post('/api/orders/checkout', {
       items: [{ id: pid, quantity: 2 }],
@@ -120,6 +112,22 @@ let token, sellerToken, state, pid, cat, reviewId, orderId;
     ok('آماده ارسال → تحویل پیک شده (پیک)', await setStatus('delivered') === 200);
     ok('نقض جهت رد می‌شود', await setStatus('shipping') === 400);
     ok('تحویل پیک شده پایان است', await setStatus('cancelled') === 400);
+
+    // --- نظر پس از تحویل: خریدار تأییدشده + قوانین ضدسوءاستفاده ---
+    const rv = await post(`/api/products/${pid}/reviews`, { rating: 5,
+      comment: '<img src=x onerror="window.__pwned=1">تست' }, token);
+    ok('نظر پس از تحویل ثبت می‌شود', rv.status === 201, JSON.stringify(rv.data));
+    const rvData = await rv.json();
+    ok('verified=true پس از تحویل', rvData.verified === true);
+    reviewId = rvData.id;
+    const rvlist = await (await fetch(B + `/api/products/${pid}/reviews`)).json();
+    ok('comment در API خام', rvlist.items.some(i => i.comment.includes('onerror')));
+    const rv2 = await post(`/api/products/${pid}/reviews`, { rating: 1, comment: 'نظر دوم' }, token);
+    ok('نظر دوم همان کاربر → 409', rv2.status === 409, JSON.stringify(rv2.data));
+    const rvS = await post(`/api/products/${pid}/reviews`, { rating: 5, comment: 'خودم' }, sellerToken);
+    ok('فروشنده روی محصول خودش → 403', rvS.status === 403, JSON.stringify(rvS.data));
+    const reactOwn = await post(`/api/reviews/${reviewId}/react`, { value: 1 }, token);
+    ok('واکنش روی نظر خود → 403', reactOwn.status === 403, JSON.stringify(reactOwn.data));
 
     // --- شارژ موجودی + سفارش دوم (پست) ---
     const stNow = st1.products.find(p => p.id === pid);

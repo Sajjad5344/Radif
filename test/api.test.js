@@ -9,14 +9,17 @@ const path = require('path');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'radif-test-'));
 process.env.DATA_DIR = tmp;
 process.env.PORT = '0';
+process.env.SEED_DEMO = '1'; // نظرات نمونه برای تست‌های seed (پیش‌فرض محصول خاموش است)
 
 const { createApp } = require('../lib/app');
-const { loadDB } = require('../lib/db');
+const { loadDB, saveDB } = require('../lib/db');
 
 let server;
 let base;
 let sellerToken;
 let buyerToken;
+let reviewer2Token;
+let reviewer3Token;
 
 async function j(method, url, body, token) {
   const res = await fetch(base + url, {
@@ -51,6 +54,26 @@ after(() => {
   server.close();
   fs.rmSync(tmp, { recursive: true, force: true });
  });
+
+// خرید + تحویل کامل تا خریدار «تأییدشده» شود (شرط جدید ثبت امتیاز)
+async function buyerDelivered(productId) {
+  // تأمین موجودی در صورت نیاز — تست‌های قبلی ممکن است موجودی محصول را صفر کرده باشند
+  let db = loadDB();
+  const prod = db.products.find((x) => x.id === productId);
+  if (prod && prod.quantity < 1) {
+    prod.quantity = 5;
+    saveDB(db);
+  }
+  const order = await j('POST', '/api/orders/checkout', {
+    items: [{ id: productId, quantity: 1 }],
+    checkout: { phone: '09121234567', delivery: 'pickup' },
+  }, buyerToken);
+  assert.equal(order.status, 201, JSON.stringify(order.data));
+  for (const status of ['confirmed', 'ready', 'delivered']) {
+    const r = await j('PUT', `/api/orders/${order.data.id}/status`, { status }, sellerToken);
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+  }
+}
 
 test('state عمومی: بدون PII، بدون فاکتور، بدون قیمت خرید', async () => {
   const r = await j('GET', '/api/state');
@@ -561,6 +584,11 @@ test('دادهٔ نمونه: نظرات demo، تصاویر seed روی دیسک
   const pubSam = st.products.find((p) => p.name.includes('سماور'));
   assert.equal(pubSam.lowStockQty, 2);
   assert.ok(st.products.filter((p) => p.id !== pubSam.id).every((p) => p.lowStockQty === null), 'فقط ≤۳ پرچم می‌گیرد');
+  // نظرات نمونه (SEED_DEMO=1) در میانگین امتیاز حساب نمی‌شوند
+  assert.ok(
+    st.products.every((p) => p.rating.avg === 0 && p.rating.count === 0),
+    'demo reviews excluded from avg: ' + JSON.stringify(st.products.map((p) => p.rating))
+  );
 });
 
 test('فهرست نظرات: بدون نشت واکنش، پاسخ تو در تو و صفحه‌بندی', async () => {
@@ -583,25 +611,34 @@ test('فهرست نظرات: بدون نشت واکنش، پاسخ تو در ت�
       assert.equal(rp.rating, null);
     }
   }
-  if (d.count > 0) {
-    assert.ok(d.avg >= 1 && d.avg <= 5, 'avg in range: ' + d.avg);
-  }
+  // نظرات نمونه در لیست هستند ولی در avg/count لیست حساب نمی‌شوند
+  assert.equal(d.count, 0, 'نظر نمونه در شمارش امتیاز نیست');
+  assert.equal(d.avg, 0, 'avg بدون نظر واقعی صفر است');
 });
 
 test('ثبت نظر: احراز هویت، اعتبارسنجی و به‌روزرسانی امتیاز', async () => {
+  // کاربر دوم برای خطاهای اعتبارسنجی — سهمیهٔ نرخ خریدار برای تست‌های اصلی می‌ماند
+  const reg = await j('POST', '/api/auth/register', { username: 'reviewer2', password: 'pass12', role: 'buyer' });
+  assert.equal(reg.status, 201);
+  reviewer2Token = reg.data.token;
+
   const st = await (await fetch(base + '/api/state')).json();
   const pid = st.products[0].id;
   const before = st.products[0].rating.count;
 
+  // شرط جدید: امتیاز فقط از خریدار تأییدشده — اول خرید و تحویل کامل
+  await buyerDelivered(pid);
+
   assert.equal((await j('POST', `/api/products/${pid}/reviews`, { rating: 5, comment: 'نظر بدون ورود' })).status, 401);
-  assert.equal((await j('POST', `/api/products/${pid}/reviews`, { rating: 9, comment: 'امتیاز نامعتبر' }, buyerToken)).status, 400);
-  assert.equal((await j('POST', `/api/products/${pid}/reviews`, { rating: 5, comment: 'ا' }, buyerToken)).status, 400);
-  assert.equal((await j('POST', `/api/products/${pid}/reviews`, { comment: 'بدون امتیاز' }, buyerToken)).status, 400);
+  assert.equal((await j('POST', `/api/products/${pid}/reviews`, { rating: 9, comment: 'امتیاز نامعتبر' }, reviewer2Token)).status, 400);
+  assert.equal((await j('POST', `/api/products/${pid}/reviews`, { rating: 5, comment: 'ا' }, reviewer2Token)).status, 400);
+  assert.equal((await j('POST', `/api/products/${pid}/reviews`, { comment: 'بدون امتیاز' }, reviewer2Token)).status, 400);
 
   const ok = await j('POST', `/api/products/${pid}/reviews`, { rating: 4, comment: 'نظر واقعی خریدار برای تست سیستم' }, buyerToken);
   assert.equal(ok.status, 201, JSON.stringify(ok.data));
   assert.equal(ok.data.demo, false);
   assert.equal(ok.data.mine, true);
+  assert.equal(ok.data.verified, true, 'خریدار تأییدشده');
 
   const st2 = await (await fetch(base + '/api/state')).json();
   const after = st2.products.find((p) => p.id === pid).rating.count;
@@ -609,18 +646,16 @@ test('ثبت نظر: احراز هویت، اعتبارسنجی و به‌روز
 });
 
 test('ویرایش/حذف نظر فقط برای نویسنده؛ حذفِ بالا، پاسخ‌ها را هم پاک می‌کند', async () => {
-  const reg = await j('POST', '/api/auth/register', { username: 'reviewer2', password: 'pass12', role: 'buyer' });
-  assert.equal(reg.status, 201);
-  const otherToken = reg.data.token;
-
   const st = await (await fetch(base + '/api/state')).json();
   const pid = st.products[0].id;
-  const created = await j('POST', `/api/products/${pid}/reviews`, { rating: 5, comment: 'نظر نویسنده برای تست مجوزها' }, buyerToken);
-  assert.equal(created.status, 201);
-  const id = created.data.id;
+  // نظر قبلی خریدار (ثبت‌شده در تست قبل) — نظر دوم برای همین کاربر ممکن نیست (409)
+  const list0 = await (await fetch(base + `/api/products/${pid}/reviews`, { headers: { authorization: 'Bearer ' + buyerToken } })).json();
+  const mine = list0.items.find((x) => x.mine);
+  assert.ok(mine, 'نظر قبلی خریدار موجود است');
+  const id = mine.id;
 
-  assert.equal((await j('PUT', `/api/reviews/${id}`, { comment: 'دستکاری' }, otherToken)).status, 403);
-  assert.equal((await j('DELETE', `/api/reviews/${id}`, null, otherToken)).status, 403);
+  assert.equal((await j('PUT', `/api/reviews/${id}`, { comment: 'دستکاری' }, reviewer2Token)).status, 403);
+  assert.equal((await j('DELETE', `/api/reviews/${id}`, null, reviewer2Token)).status, 403);
 
   const edited = await j('PUT', `/api/reviews/${id}`, { comment: 'نظر ویرایش‌شده توسط نویسنده' }, buyerToken);
   assert.equal(edited.status, 200);
@@ -653,38 +688,52 @@ test('پاسخ فروشنده: فقط فروشندهٔ همین محصول و ف
   assert.equal((await j('POST', `/api/reviews/${replyId}/reply`, { comment: 'عمق‌تر' }, sellerToken)).status, 400);
 });
 
-test('واکنش‌ها: لایک، جلوگیری از تکرار، تعویض، حذف و ایزوله بودن کاربران', async () => {
+test('واکنش‌ها: لایک، تکرار، تعویض، حذف و ممنوعیت واکنش روی نظر خود', async () => {
   const st = await (await fetch(base + '/api/state')).json();
   const pid = st.products[0].id;
   const created = await j('POST', `/api/products/${pid}/reviews`, { rating: 3, comment: 'نظری برای تست واکنش‌ها' }, buyerToken);
+  assert.equal(created.status, 201, JSON.stringify(created.data));
   const id = created.data.id;
 
-  assert.equal((await j('POST', `/api/reviews/${id}/react`, { value: 5 }, buyerToken)).status, 400);
+  // کاربر دوم (برای مقدار نامعتبر و واکنش‌های مستقل)
+  const reg = await j('POST', '/api/auth/register', { username: 'reviewer3', password: 'pass12', role: 'buyer' });
+  assert.equal(reg.status, 201);
+  reviewer3Token = reg.data.token;
+
+  assert.equal((await j('POST', `/api/reviews/${id}/react`, { value: 5 }, reviewer3Token)).status, 400);
   assert.equal((await j('POST', `/api/reviews/${id}/react`, { value: 1 })).status, 401);
 
-  const like1 = await j('POST', `/api/reviews/${id}/react`, { value: 1 }, buyerToken);
+  // قانون جدید: واکنش روی نظر خود کاربر ممنوع است
+  assert.equal((await j('POST', `/api/reviews/${id}/react`, { value: 1 }, buyerToken)).status, 403);
+
+  const like1 = await j('POST', `/api/reviews/${id}/react`, { value: 1 }, reviewer3Token);
   assert.equal(like1.data.likes, 1);
   assert.equal(like1.data.myReaction, 1);
 
   // تکرار لایکِ یکسان شمارش را دوبار نمی‌کند
-  const like2 = await j('POST', `/api/reviews/${id}/react`, { value: 1 }, buyerToken);
+  const like2 = await j('POST', `/api/reviews/${id}/react`, { value: 1 }, reviewer3Token);
   assert.equal(like2.data.likes, 1);
 
   // کاربر دوم مستقل واکنش می‌دهد
-  const reg = await j('POST', '/api/auth/register', { username: 'reviewer3', password: 'pass12', role: 'buyer' });
-  const other = await j('POST', `/api/reviews/${id}/react`, { value: 1 }, reg.data.token);
+  const other = await j('POST', `/api/reviews/${id}/react`, { value: 1 }, reviewer2Token);
   assert.equal(other.data.likes, 2);
   assert.equal(other.data.myReaction, 1);
 
-  // خریدار واکنشش را عوض و سپس حذف می‌کند — واکنش کاربر دوم دست‌نخورده می‌ماند
-  const dis = await j('POST', `/api/reviews/${id}/react`, { value: -1 }, buyerToken);
+  // کاربر اول واکنشش را عوض و سپس حذف می‌کند — واکنش کاربر دوم دست‌نخورده می‌ماند
+  const dis = await j('POST', `/api/reviews/${id}/react`, { value: -1 }, reviewer3Token);
   assert.equal(dis.data.likes, 1);
   assert.equal(dis.data.dislikes, 1);
   assert.equal(dis.data.myReaction, -1);
-  const none = await j('POST', `/api/reviews/${id}/react`, { value: 0 }, buyerToken);
+  const none = await j('POST', `/api/reviews/${id}/react`, { value: 0 }, reviewer3Token);
   assert.equal(none.data.likes, 1);
   assert.equal(none.data.dislikes, 0);
   assert.equal(none.data.myReaction, 0);
+
+  const view = await (await fetch(base + `/api/products/${pid}/reviews`, { headers: { authorization: 'Bearer ' + reviewer2Token } })).json();
+  const item = view.items.find((x) => x.id === id);
+  assert.equal(item.myReaction, 1, 'واکنش کاربر دوم پابرجاست');
+  assert.equal(item.likes, 1);
+  assert.equal(item.dislikes, 0);
 
   await j('DELETE', `/api/reviews/${id}`, null, buyerToken);
 });
@@ -694,8 +743,9 @@ test('حذف محصول، نظراتش را از دیتابیس پاک می‌ک
   const p = await j('POST', '/api/products', { name: 'محصول نظردار', categoryId: cat, purchasePrice: 100, price: 200, quantity: 3 }, sellerToken);
   assert.equal(p.status, 201);
   const pid = p.data.id;
+  await buyerDelivered(pid); // خریدار تأییدشده تا ثبت نظر مجاز باشد
   const rev = await j('POST', `/api/products/${pid}/reviews`, { rating: 5, comment: 'نظر روی محصول حذف‌شدنی' }, buyerToken);
-  assert.equal(rev.status, 201);
+  assert.equal(rev.status, 201, JSON.stringify(rev.data));
 
   assert.equal((await j('DELETE', `/api/products/${pid}`, null, sellerToken)).status, 200);
   const db = loadDB();

@@ -10,6 +10,7 @@ const { JSDOM, VirtualConsole } = require('jsdom');
 // دادهٔ موقت، قبل از لود ماژول‌ها
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'radif-smoke-'));
 process.env.DATA_DIR = tmp;
+process.env.SEED_DEMO = '1'; // نظرات نمونه برای بررسی رندر بخش بررسی‌ها
 const { createApp } = require('../lib/app');
 
 let server;
@@ -234,7 +235,7 @@ async function waitFor(fn, ms = 8000) {
   return null;
 }
 
-test('صفحهٔ محصول: هشدار کم‌موجودی، امتیاز ستاره‌ای و نظرات نمونه', async () => {
+test('صفحهٔ محصول: هشدار کم‌موجودی، امتیاز ستاره‌ای و نظرات نمونه (خارج از میانگین)', async () => {
   const st = await (await fetch(BASE + '/api/state')).json();
   const sam = st.products.find((p) => p.name.includes('سماور'));
   assert.ok(sam && sam.image, 'سماور با تصویر seed');
@@ -254,7 +255,8 @@ test('صفحهٔ محصول: هشدار کم‌موجودی، امتیاز ست�
   assert.ok(doc.querySelector('.rv-badge.demo'), 'نشان «نمونه» روی دادهٔ demo');
   assert.ok(doc.querySelector('.rv-badge.seller'), 'نشان پاسخ فروشنده');
   assert.ok(doc.querySelector('.rv-replies .rv-card.is-reply'), 'پاسخ زیر نظر اصلی');
-  assert.ok(doc.querySelector('.rv-summary .stars svg'), 'ستاره‌های امتیاز (SVG)');
+  assert.ok(doc.querySelector('.rv-card .rv-rating .stars svg'), 'ستاره‌های امتیاز داخل کارت نظر (SVG)');
+  assert.ok(doc.querySelector('.rv-no-rating'), 'نظر نمونه در میانگین حساب نمی‌شود → پیام «هنوز امتیازی ثبت نشده»');
   assert.ok(doc.querySelector('.rv-react.like'), 'دکمه لایک');
   assert.ok(doc.getElementById('rv-form'), 'فرم/جعبهٔ ورود نظر');
   assert.equal(errors.length, 0, 'JS errors: ' + errors.join(' | '));
