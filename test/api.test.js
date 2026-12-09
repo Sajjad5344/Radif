@@ -584,10 +584,23 @@ test('دادهٔ نمونه: نظرات demo، تصاویر seed روی دیسک
   // خلاصهٔ امتیاز در state عمومی
   const st = await (await fetch(base + '/api/state')).json();
   for (const p of st.products) assert.ok(p.rating && typeof p.rating.avg === 'number', 'rating summary on ' + p.id);
-  // پرچم کم‌موجودی برای خریدار: سماور (۲ عدد) ← ۲، بقیه ← null (بدون افشای تعداد)
+  // پرچم کم‌موجودی برای خریدار: فقط کالاهای ۱..۳ عدد پرچم می‌گیرند و مقدارش دقیق است؛
+  // موجودی بیشتر هرگز افشا نمی‌شود (null). (راند ۱۵: چند کالای کم‌موجود در seed)
   const pubSam = st.products.find((p) => p.name.includes('سماور'));
   assert.equal(pubSam.lowStockQty, 2);
-  assert.ok(st.products.filter((p) => p.id !== pubSam.id).every((p) => p.lowStockQty === null), 'فقط ≤۳ پرچم می‌گیرد');
+  const flagged = st.products.filter((p) => p.lowStockQty !== null);
+  assert.ok(flagged.length >= 1, 'دست‌کم یک کالای کم‌موجود');
+  assert.ok(flagged.every((p) => p.lowStockQty >= 1 && p.lowStockQty <= 3), 'پرچم فقط برای ۱..۳ عدد');
+  // مقدار پرچم باید با موجودی واقعی هم‌خوان باشد
+  for (const p of flagged) {
+    const real = db.products.find((x) => x.id === p.id);
+    assert.equal(p.lowStockQty, real.quantity, 'پرچم = موجودی واقعی');
+  }
+  // بقیه (بیش از ۳ عدد یا ناموجود ۰) هیچ عددی نمی‌گیرند
+  for (const p of st.products.filter((x) => x.lowStockQty === null)) {
+    const real = db.products.find((x) => x.id === p.id);
+    assert.ok(real.quantity > 3 || real.quantity === 0, `کالای ${real.quantity} عددی نباید null باشد`);
+  }
   // نظرات نمونه (SEED_DEMO=1) در میانگین امتیاز حساب نمی‌شوند
   assert.ok(
     st.products.every((p) => p.rating.avg === 0 && p.rating.count === 0),

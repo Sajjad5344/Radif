@@ -1361,7 +1361,16 @@ function renderOrdersMgmt() {
 }
 
 /* ---------------- فروشگاه آنلاین ---------------- */
-const shop = { category: 'all', min: null, max: null, sort: 'new', availability: 'all', dealsOnly: false };
+const SHOP_PAGE = 12; // هر بار ۱۲ کالا؛ محصولات بیشتر با «نمایش بیشتر» می‌آیند
+const shop = {
+  category: 'all',
+  min: null,
+  max: null,
+  sort: 'new',
+  availability: 'all',
+  dealsOnly: false,
+  shown: SHOP_PAGE,
+};
 
 function renderShopCats() {
   const box = $('#shop-cats');
@@ -1377,6 +1386,7 @@ function renderShopCats() {
   $$('.cat-opt').forEach((b) =>
     b.addEventListener('click', () => {
       shop.category = b.dataset.cat;
+      shop.shown = SHOP_PAGE;
       renderShopCats();
       renderShop();
     })
@@ -1474,9 +1484,22 @@ function renderDeals() {
 function renderShop() {
   const list = filteredProducts();
   renderDeals();
-  $('#shop-grid').innerHTML = list.map(productCard).join('');
+  // صفحه‌بندی تدریجی: فقط shop.shown کالای اول؛ بقیه با «نمایش بیشتر»
+  const visible = list.slice(0, shop.shown);
+  $('#shop-grid').innerHTML = visible.map(productCard).join('');
   $('#results-count').textContent = `${fmt(list.length)} محصول یافت شد`;
   $('#shop-empty').hidden = list.length > 0;
+
+  // دکمهٔ «نمایش بیشتر» فقط وقتی کالای پنهانی مانده باشد
+  const more = list.length - visible.length;
+  const wrap = $('#show-more-wrap');
+  if (wrap) {
+    wrap.hidden = more <= 0;
+    if (more > 0) {
+      const hint = $('#show-more-hint');
+      if (hint) hint.textContent = `${fmt(more)} کالای دیگر`;
+    }
+  }
 
   // شمارنده فقط وقتی فیلتری فعال باشد نمایش داده می‌شود
   const hasFilter =
@@ -1510,6 +1533,7 @@ function renderShop() {
 
 // پاک‌سازی یکی‌یکی با چیپ‌ها
 function clearFilterKey(k) {
+  shop.shown = SHOP_PAGE;
   if (k === 'deals') shop.dealsOnly = false;
   if (k === 'category') shop.category = 'all';
   if (k === 'price') {
@@ -1545,12 +1569,15 @@ function applyPriceFilter() {
   if (min != null && max != null && min > max) return toast('محدوده قیمت نامعتبر است', 'error');
   shop.min = min;
   shop.max = max;
+  shop.shown = SHOP_PAGE; // تغییر فیلتر → از صفحهٔ اول
   syncPriceChips();
   renderShop();
 }
 
 function resetFilters() {
-  Object.assign(shop, { category: 'all', min: null, max: null, sort: 'new', availability: 'all', dealsOnly: false });
+  Object.assign(shop, {
+    category: 'all', min: null, max: null, sort: 'new', availability: 'all', dealsOnly: false, shown: SHOP_PAGE,
+  });
   $('#shop-search').value = '';
   $('#shop-sort').value = 'new';
   $('#price-min').value = '';
@@ -1569,11 +1596,13 @@ $('#shop-search-form').addEventListener('submit', (e) => {
 });
 $('#shop-sort').addEventListener('change', (e) => {
   shop.sort = e.target.value;
+  shop.shown = SHOP_PAGE;
   renderShop();
 });
 $$('#stock-seg .seg-btn').forEach((b) =>
   b.addEventListener('click', () => {
     shop.availability = b.dataset.stock;
+    shop.shown = SHOP_PAGE;
     syncStockSeg();
     renderShop();
   })
@@ -1591,9 +1620,16 @@ $('#shop-reset').addEventListener('click', resetFilters);
 $('#all-deals').addEventListener('click', () => {
   shop.dealsOnly = true;
   shop.sort = 'discount';
+  shop.shown = SHOP_PAGE;
   $('#shop-sort').value = 'discount';
   renderShop();
   $('#shop-grid').scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+
+// «نمایش بیشتر»: صفحهٔ بعدی کالاها (۱۲ تا در هر بار)
+$('#show-more').addEventListener('click', () => {
+  shop.shown += SHOP_PAGE;
+  renderShop();
 });
 $('#clear-filters').addEventListener('click', resetFilters);
 
