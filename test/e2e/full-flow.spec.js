@@ -5,8 +5,11 @@ if (process.env.E2E) {
 
   // راند ۱۴: خاموش کردن انیمیشن بی‌نهایت #cart-fab برای پایداری کلیک خودکار
   test.beforeEach(async ({ page }) => {
+    // راند ۱۵: اسکریپت init قبل از وجود <html> اجرا می‌شود؛ documentElement ممکن است null باشد
     await page.addInitScript(() => {
-      document.documentElement.classList.add('no-anim');
+      const mark = () => document.documentElement && document.documentElement.classList.add('no-anim');
+      if (document.documentElement) mark();
+      else document.addEventListener('readystatechange', mark, { once: true });
     });
   });
 
@@ -16,6 +19,13 @@ if (process.env.E2E) {
 
     await page.goto('/');
     await expect(page.locator('#shop-grid .product-card').first()).toBeVisible();
+
+    // راند ۱۵: تسویه‌حساب نیازمند ورود است؛ خریدار پیش از مسیر خرید لاگین می‌کند
+    await page.click('#auth-open');
+    await page.fill('#a-username', 'buyer');
+    await page.fill('#a-password', '1234');
+    await page.click('#auth-submit');
+    await expect(page.locator('#logout-btn')).toBeVisible();
 
     // جستجو از نوار هیرو
     await page.fill('#shop-search', 'قهوه');
@@ -78,6 +88,8 @@ if (process.env.E2E) {
 
     await page.click('.nav-btn[data-nav="seller"]');
     await expect(page).toHaveURL(/#\/seller/);
+    // راند ۱۵: تب «آمار» باید صریحاً باز شود؛ تب پیش‌فرض «محصولات» است
+    await page.click('.sub-btn[data-page="stats"]');
     await expect(page.locator('#stat-cards .stat-card').first()).toBeVisible();
     await expect(page.locator('#stat-cards .stat-card.hero-stat')).toBeVisible();
 

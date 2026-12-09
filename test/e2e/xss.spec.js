@@ -5,8 +5,11 @@ if (process.env.E2E) {
 
   // راند ۱۴: خاموش کردن انیمیشن بی‌نهایت #cart-fab برای پایداری کلیک خودکار
   test.beforeEach(async ({ page }) => {
+    // راند ۱۵: اسکریپت init قبل از وجود <html> اجرا می‌شود؛ documentElement ممکن است null باشد
     await page.addInitScript(() => {
-      document.documentElement.classList.add('no-anim');
+      const mark = () => document.documentElement && document.documentElement.classList.add('no-anim');
+      if (document.documentElement) mark();
+      else document.addEventListener('readystatechange', mark, { once: true });
     });
   });
 
@@ -51,13 +54,28 @@ if (process.env.E2E) {
 
   test('نظر مخرب به‌صورت متن نمایش داده می‌شود؛ هیچ اسکریپتی اجرا یا تزریق نمی‌شود', async ({ page, request }) => {
     const state = await (await request.get('/api/state')).json();
-    const pid = state.products[0].id;
+    // راند ۱۵: products[0] پس از تست چیدمان ممکن است محصول دیگری باشد؛
+    // محصولی انتخاب می‌شود که از قبل نظر نمونه دارد تا rv-card هم وجود داشته باشد.
+    const withReviews = [];
+    for (const p of state.products.slice(0, 6)) {
+      const rv = await (await request.get(`/api/products/${p.id}/reviews`)).json();
+      if (rv.total > 0) withReviews.push(p.id);
+    }
+    const pid = withReviews[0] || state.products[0].id;
     const token = await ensureVerifiedPurchase(request, pid);
 
     await page.goto('/');
     await page.evaluate((t) => localStorage.setItem('radif_token', t), token);
+    // راند ۱۵: goto با هشِ متفاوت reload نمی‌کند و init() با توکن قدیمی می‌ماند؛
+    // reload صریح تضمین می‌کند currentUser از توکن جدید خوانده شود
     await page.goto(`/#/product/${pid}`);
-    await expect(page.locator('#reviews-block .rv-card').first()).toBeVisible();
+    await page.reload();
+    // راند ۱۵: روی دیتابیس تازه محصول انتخابی ممکن است هیچ نظر نمونه‌ای نداشته باشد؛
+    // شرط لازم برای تست، وجود «فرم» نظر است نه کارتِ نظر. اگر کارتی هست هم بررسی می‌شود.
+    await expect(page.locator('#rv-form')).toBeVisible();
+    if (await page.locator('#reviews-block .rv-card').count()) {
+      await expect(page.locator('#reviews-block .rv-card').first()).toBeVisible();
+    }
 
     const payload = '<img src=x onerror="window.__pwned=1"><script>window.__pwned2=1</script>';
     await page.click('.rv-star[data-n="5"]');

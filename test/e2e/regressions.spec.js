@@ -5,8 +5,11 @@ if (process.env.E2E) {
 
   // راند ۱۴: خاموش کردن انیمیشن بی‌نهایت #cart-fab برای پایداری کلیک خودکار
   test.beforeEach(async ({ page }) => {
+    // راند ۱۵: اسکریپت init قبل از وجود <html> اجرا می‌شود؛ documentElement ممکن است null باشد
     await page.addInitScript(() => {
-      document.documentElement.classList.add('no-anim');
+      const mark = () => document.documentElement && document.documentElement.classList.add('no-anim');
+      if (document.documentElement) mark();
+      else document.addEventListener('readystatechange', mark, { once: true });
     });
   });
 

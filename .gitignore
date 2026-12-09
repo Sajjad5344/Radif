@@ -3,3 +3,7 @@ node_modules/
 data/
 *.log
 .env
+
+# خروجی اجرای Playwright
+test-results/
+playwright-report/

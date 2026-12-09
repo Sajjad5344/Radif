@@ -33,9 +33,9 @@
         <span class="ts-label" id="ts-label">حالت روشن</span>
       </button>
       <div id="auth-box">
-        <button class="btn" id="auth-open">
+        <button class="btn" id="auth-open" title="ورود / ساخت اکانت" aria-label="ورود / ساخت اکانت">
           <svg class="btn-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4.5 20c1.4-3.7 4.2-5.5 7.5-5.5s6.1 1.8 7.5 5.5"/></svg>
-          ورود / ساخت اکانت
+          <span class="btn-label">ورود / ساخت اکانت</span>
         </button>
       </div>
       <div id="user-box" hidden>
@@ -84,6 +84,14 @@
       </div>
     </section>
 
+    <section class="deals" id="deals" hidden>
+      <div class="deals-head">
+        <h2><span class="deals-ic" data-ic="tag"></span> تخفیف‌های ویژه</h2>
+        <button class="btn ghost small" id="all-deals">همهٔ تخفیف‌ها</button>
+      </div>
+      <div class="product-grid deals-grid" id="deals-grid"></div>
+    </section>
+
     <div class="shop-layout">
       <aside class="filters">
         <div class="filters-head">
@@ -116,6 +124,7 @@
           <option value="cheap">ارزان‌ترین</option>
           <option value="expensive">گران‌ترین</option>
           <option value="name">نام (الفبا)</option>
+          <option value="discount">بیشترین تخفیف</option>
         </select>
         <div class="filter-summary" id="filter-summary"></div>
         <button class="btn ghost full" id="shop-reset">پاک کردن همهٔ فیلترها</button>
@@ -274,6 +283,7 @@
       <button class="sub-btn" data-page="invoices">فاکتورها</button>
       <button class="sub-btn" data-page="orders">مدیریت سفارش‌ها</button>
       <button class="sub-btn" data-page="stats">آمار و رتبه‌بندی فروش</button>
+      <button class="sub-btn" data-page="low-stock">کم‌موجودی‌ها</button>
     </nav>
 
     <section class="page active" id="page-products">
@@ -337,12 +347,14 @@
         </div>
         <div class="card grow">
           <h3>اقلام فاکتور</h3>
-          <table class="table" id="inv-items-table">
-            <thead>
-              <tr><th>کالا</th><th>تعداد</th><th>قیمت واحد</th><th>جمع</th><th></th></tr>
-            </thead>
-            <tbody></tbody>
-          </table>
+          <div class="table-wrap" id="inv-items-wrap">
+            <table class="table" id="inv-items-table">
+              <thead>
+                <tr><th>کالا</th><th>تعداد</th><th>قیمت واحد</th><th>جمع</th><th></th></tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
           <div class="invoice-summary">
             <div><span>تعداد اقلام:</span> <b id="inv-count">۰</b></div>
             <div><span>مبلغ کل:</span> <b id="inv-total">۰ تومان</b></div>
@@ -378,6 +390,32 @@
       </div>
       <div id="orders-mgmt-list" class="invoice-list"></div>
       <div id="orders-mgmt-empty" class="empty" hidden>سفارش آنلاینی برای مدیریت نیست.</div>
+    </section>
+
+    <section class="page" id="page-low-stock">
+      <div class="page-head">
+        <h2>کالاهای کم‌موجودی</h2>
+        <div class="head-actions threshold-box">
+          <span class="hint" id="low-stock-hint"></span>
+          <button class="btn ghost" id="low-stock-refresh">به‌روزرسانی</button>
+        </div>
+      </div>
+      <div class="table-wrap" id="low-stock-wrap">
+        <table class="table" id="low-stock-table">
+          <thead>
+            <tr>
+              <th>تصویر</th>
+              <th>نام کالا</th>
+              <th>دسته</th>
+              <th>موجودی</th>
+              <th>قیمت خرید</th>
+              <th>عملیات</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="empty" id="low-stock-empty" hidden>همه‌چیز موجودی کافی دارد</div>
     </section>
 
     <section class="page" id="page-stats">
@@ -511,6 +549,8 @@
             <input type="file" id="p-image" accept="image/*" />
             <img id="p-image-preview" alt="" hidden />
           </span>
+          <button type="button" class="btn ghost small" id="p-image-remove" hidden>حذف عکس</button>
+          <span class="img-hint" id="p-image-hint" hidden>با ذخیره، تصویر از محصول برداشته می‌شود</span>
         </label>
         <div class="two-col">
           <label>قیمت خرید (تومان) *
@@ -519,6 +559,16 @@
           <label>قیمت فروش (تومان) *
             <input type="number" id="p-price" min="0" required />
           </label>
+        </div>
+        <div class="two-col">
+          <label>درصد تخفیف (۰ تا ۹۰)
+            <input type="number" id="p-disc" min="0" step="1" value="0" inputmode="numeric" />
+          </label>
+          <div class="final-price-box" aria-live="polite">
+            <span class="fp-label">قیمت نهایی برای خریدار</span>
+            <b id="p-final">۰ تومان</b>
+            <span class="fp-note" id="p-final-note" hidden></span>
+          </div>
         </div>
         <label>تعداد موجودی *
           <input type="number" id="p-qty" min="0" required />

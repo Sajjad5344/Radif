@@ -17,6 +17,14 @@ const fmt = (n) => Number(n || 0).toLocaleString('fa-IR');
 const money = (n) => `${fmt(n)} تومان`;
 
 const catName = (id) => (state.categories.find((x) => x.id === id) || {}).name || 'بدون دسته';
+// قیمت نهایی — آینهٔ finalPriceOf سرور؛ فقط برای نمایش، هرگز به‌عنوان مبلغ ارسالی
+const finalPriceOf = (price, discountPercent) => {
+  const p = Math.max(0, Math.floor(Number(price) || 0));
+  const d = Math.max(0, Math.min(90, Math.floor(Number(discountPercent) || 0)));
+  return Math.round((p * (100 - d)) / 100);
+};
+// قیمت قابل پرداخت یک محصول (اگر سرور finalPrice داده باشد همان، وگرنه محاسبهٔ محلی)
+const priceOf = (p) => (p && p.finalPrice != null ? p.finalPrice : finalPriceOf(p && p.price, p && p.discountPercent));
 const productById = (id) => state.products.find((p) => p.id === id);
 const isSeller = () => currentUser && currentUser.role === 'seller';
 // مهمان تعداد دقیق نمی‌بیند؛ فقط «موجود/ناموجود» — فروشنده عدد واقعی دارد
@@ -62,6 +70,7 @@ const ICONS = {
   defaultCat: svg('<path d="M3.5 12.2V5.5A2 2 0 0 1 5.5 3.5h6.7l8.3 8.3a1.7 1.7 0 0 1 0 2.4l-6.3 6.3a1.7 1.7 0 0 1-2.4 0z"/><circle cx="8.3" cy="8.3" r="1.4"/>'),
   // محصول / سبد / حساب
   box: svg('<path d="M3.5 8L12 3.5 20.5 8v8L12 20.5 3.5 16z"/><path d="M3.5 8l8.5 4.8L20.5 8"/><path d="M12 12.8v7.7"/>', 1.6),
+  tag: svg('<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0l-7-7A2 2 0 0 1 3 12.2V5a2 2 0 0 1 2-2h7.2a2 2 0 0 1 1.4.6l7 7a2 2 0 0 1 0 2.8z"/><circle cx="8" cy="8" r="1.4"/>', 1.7),
   cart: svg('<circle cx="9.5" cy="20" r="1.6"/><circle cx="17" cy="20" r="1.6"/><path d="M3 4h2.2l2.4 11h10.1L20 7.5H6.2"/>', 2),
   user: svg('<circle cx="12" cy="8" r="4"/><path d="M4.5 20c1.4-3.7 4.2-5.5 7.5-5.5s6.1 1.8 7.5 5.5"/>', 2),
   // آمار و رتبه‌بندی
@@ -234,7 +243,7 @@ function route() {
     window.scrollTo({ top: 0 });
     return;
   }
-  if (h === '#/seller') {
+  if (h === '#/seller' || h.startsWith('#/seller/')) {
     if (!currentUser || !isSeller()) {
       location.hash = '#/';
       navigateSeller();
@@ -244,6 +253,17 @@ function route() {
     $('#view-seller').classList.add('active');
     document.body.classList.remove('shop-mode');
     setNavActive('seller');
+    // #/seller/low-stock یک تب را مستقیم باز می‌کند (لینک‌پذیر و قابل اشتراک)
+    const sub = h.startsWith('#/seller/') ? h.slice('#/seller/'.length) : '';
+    if (sub && openSellerPage(sub)) {
+      if (sub === 'low-stock') {
+        // ابتدا فهرستِ کش‌شده (اگر هست)، سپس تازه‌سازی از سرور
+        renderLowStock();
+        renderStats().then(() => renderLowStock());
+      }
+      if (sub === 'orders') renderOrdersMgmt();
+      return;
+    }
     renderStats();
     return;
   }
@@ -335,7 +355,7 @@ function renderCheckout() {
     .map((c) => {
       const p = productById(c.productId);
       if (!p) return '';
-      return `<div class="co-item"><span>${escapeHtml(p.name)} × ${fmt(c.quantity)}</span><b>${money(p.price * c.quantity)}</b></div>`;
+      return `<div class="co-item"><span>${escapeHtml(p.name)} × ${fmt(c.quantity)}</span><b>${money(priceOf(p) * c.quantity)}</b></div>`;
     })
     .join('');
   $('#co-goods').textContent = money(total);
@@ -450,6 +470,10 @@ $$('.sub-btn').forEach((b) =>
     $$('.page').forEach((p) => p.classList.remove('active'));
     $(`#page-${b.dataset.page}`).classList.add('active');
     if (b.dataset.page === 'stats') renderStats();
+    if (b.dataset.page === 'low-stock') {
+      renderLowStock();
+      renderStats().then(renderLowStock); // تازه‌سازی از سرور
+    }
     if (b.dataset.page === 'orders') renderOrdersMgmt();
   })
 );
@@ -580,9 +604,11 @@ function openProductModal(product) {
   $('#p-category').value = product ? product.categoryId || '' : '';
   $('#p-purchase').value = product ? product.purchasePrice : '';
   $('#p-price').value = product ? product.price : '';
+  $('#p-disc').value = product ? product.discountPercent || 0 : 0;
   $('#p-qty').value = product ? product.quantity : '';
   pendingImage = undefined;
   checkPriceWarn();
+  updateFinalPricePreview();
   updateImagePreview(product && product.image ? product.image : null);
   $('#p-image').value = '';
   $('#modal-backdrop').hidden = false;
@@ -600,6 +626,11 @@ function updateImagePreview(src) {
     img.removeAttribute('src');
     img.hidden = true;
   }
+  // دکمهٔ «حذف عکس» فقط وقتی تصویری (موجود یا در انتظار) وجود دارد دیده می‌شود
+  const btn = $('#p-image-remove');
+  if (btn) btn.hidden = !src;
+  const hint = $('#p-image-hint');
+  if (hint) hint.hidden = true; // تا وقتی کاربر حذف نزده، پیام نمایش داده نمی‌شود
 }
 
 $('#btn-add-product').addEventListener('click', () => openProductModal(null));
@@ -652,28 +683,75 @@ function compressImage(file) {
   });
 }
 
+// حذف عکس: پیش‌نمایش پاک می‌شود، pendingImage = '' (یعنی null برای سرور)
+// و در PUT فیلد image:null می‌رود تا سرور فایل قبلی را با removeImageFile پاک کند.
+$('#p-image-remove').addEventListener('click', () => {
+  pendingImage = '';
+  updateImagePreview(null);
+  const button = $('#p-image-remove');
+  if (button) button.hidden = true;
+  const hint = $('#p-image-hint');
+  if (hint) hint.hidden = false;
+  $('#p-image').value = '';
+});
+
 $('#p-image').addEventListener('change', async (e) => {
   const file = e.target.files[0];
   if (!file) return;
   try {
     pendingImage = await compressImage(file);
-    updateImagePreview(pendingImage);
+    updateImagePreview(pendingImage); // دکمهٔ حذف دوباره ظاهر می‌شود
   } catch (err) {
     toast(err.message, 'error');
   }
 });
+
+function readDiscount() {
+  const raw = toLatin($('#p-disc').value).trim();
+  if (raw === '') return 0;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : NaN;
+}
+
+// پیش‌نمایش زندهٔ «قیمت نهایی» — همان فرمولی که سرور استفاده می‌کند
+function updateFinalPricePreview() {
+  const box = $('#p-final');
+  if (!box) return;
+  const pr = Number(toLatin($('#p-price').value));
+  const d = readDiscount();
+  if (!Number.isFinite(pr) || $('#p-price').value === '' || !Number.isFinite(d)) {
+    box.textContent = '—';
+    return;
+  }
+  box.textContent = money(finalPriceOf(pr, d));
+  const note = $('#p-final-note');
+  if (note) {
+    const has = d > 0;
+    note.hidden = !has;
+    if (has) note.textContent = `٪${fmt(d)} تخفیف · قیمت اصلی ${money(pr)}`;
+  }
+}
 
 function checkPriceWarn() {
   const w = $('#price-warn');
   if (!w) return;
   const pp = Number(toLatin($('#p-purchase').value));
   const pr = Number(toLatin($('#p-price').value));
-  const bad = Number.isFinite(pp) && Number.isFinite(pr) && $('#p-price').value !== '' && pr < pp;
+  const d = readDiscount();
+  const finalPr = Number.isFinite(pr) && Number.isFinite(d) ? finalPriceOf(pr, d) : pr;
+  // هشدار بر پایهٔ قیمت نهایی است: اگر پس از تخفیف از قیمت خرید کمتر شد هم هشدار
+  const bad = Number.isFinite(pp) && Number.isFinite(finalPr) && $('#p-price').value !== '' && finalPr < pp;
   w.hidden = !bad;
-  if (bad) w.textContent = 'هشدار: قیمت فروش کمتر از قیمت خرید است!';
+  if (bad) {
+    w.textContent =
+      d > 0
+        ? `هشدار: قیمت نهایی پس از ٪${fmt(d)} تخفیف (${money(finalPr)}) کمتر از قیمت خرید است!`
+        : 'هشدار: قیمت فروش کمتر از قیمت خرید است!';
+  }
 }
-$('#p-price').addEventListener('input', checkPriceWarn);
+$('#p-price').addEventListener('input', () => { checkPriceWarn(); updateFinalPricePreview(); });
 $('#p-purchase').addEventListener('input', checkPriceWarn);
+$('#p-disc').addEventListener('input', () => { checkPriceWarn(); updateFinalPricePreview(); });
 
 $('#product-form').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -693,7 +771,16 @@ $('#product-form').addEventListener('submit', async (e) => {
     return toast('قیمت فروش نامعتبر است (حداکثر ۱٬۰۰۰٬۰۰۰٬۰۰۰ تومان)', 'error');
   if (!Number.isInteger(quantity) || quantity < 0 || quantity > 100000)
     return toast('موجودی باید عدد صحیح بین ۰ تا ۱۰۰۰۰۰ باشد', 'error');
-  if (price < purchasePrice && !confirm('هشدار: قیمت فروش کمتر از قیمت خرید است. آیا مطمئن هستید ثبت شود؟')) return;
+  const discountPercent = readDiscount();
+  if (!Number.isInteger(discountPercent) || discountPercent < 0 || discountPercent > 90)
+    return toast('درصد تخفیف باید عدد صحیح بین ۰ تا ۹۰ باشد', 'error');
+  // هشدار بر پایهٔ قیمت نهایی (پس از تخفیف) — همان منطقی که سرور اعمال می‌کند
+  const finalPrice = finalPriceOf(price, discountPercent);
+  const warnMsg =
+    discountPercent > 0
+      ? `هشدار: قیمت نهایی پس از ٪${fmt(discountPercent)} تخفیف (${money(finalPrice)}) کمتر از قیمت خرید (${money(purchasePrice)}) است. آیا مطمئن هستید ثبت شود؟`
+      : 'هشدار: قیمت فروش کمتر از قیمت خرید است. آیا مطمئن هستید ثبت شود؟';
+  if (finalPrice < purchasePrice && !confirm(warnMsg)) return;
   const body = {
     name,
     description,
@@ -701,6 +788,7 @@ $('#product-form').addEventListener('submit', async (e) => {
     purchasePrice,
     price,
     quantity,
+    discountPercent,
   };
   if (id) {
     if (pendingImage !== undefined) body.image = pendingImage;
@@ -768,7 +856,7 @@ function renderInvoiceProductSelect() {
     state.products
       .map(
         (p) =>
-          `<option value="${p.id}" ${p.quantity === 0 ? 'disabled' : ''}>${escapeHtml(p.name)} — موجودی ${fmt(p.quantity)} — ${money(p.price)}</option>`
+          `<option value="${p.id}" ${p.quantity === 0 ? 'disabled' : ''}>${escapeHtml(p.name)} — موجودی ${fmt(p.quantity)} — ${money(priceOf(p))}</option>`
       )
       .join('');
   if ([...sel.options].some((o) => o.value === current)) sel.value = current;
@@ -807,8 +895,8 @@ function renderInvoiceDraft() {
         return `<tr>
           <td>${escapeHtml(p.name)}</td>
           <td>${fmt(d.quantity)}</td>
-          <td>${money(p.price)}</td>
-          <td><b>${money(p.price * d.quantity)}</b></td>
+    <td>${money(priceOf(p))}</td>
+          <td><b>${money(priceOf(p) * d.quantity)}</b></td>
           <td><button class="btn small danger" data-action="del-draft" data-id="${p.id}">حذف</button></td>
         </tr>`;
       })
@@ -818,8 +906,8 @@ function renderInvoiceDraft() {
     (acc, d) => {
       const p = productById(d.productId);
       if (!p) return acc;
-      acc.total += p.price * d.quantity;
-      acc.profit += (p.price - p.purchasePrice) * d.quantity;
+      acc.total += priceOf(p) * d.quantity;
+      acc.profit += (priceOf(p) - p.purchasePrice) * d.quantity;
       acc.count += d.quantity;
       return acc;
     },
@@ -904,23 +992,30 @@ function renderInvoices() {
 }
 
 /* ---------------- آمار و رتبه‌بندی ---------------- */
+let lastStats = null; // آخرین پاسخ /api/stats (برای تب کم‌موجودی‌ها)
+
 async function renderStats() {
+  // صفحهٔ آمار فقط فروشنده: پیش از درخواست بررسی می‌کنیم تا مهمان/خریدار
+  // درخواست ۴۰۱ به /api/stats نفرستد (که در کنسول مرورگر خطای شبکه می‌سازد)
+  if (!isSeller()) return;
   let stats;
   try {
     stats = await api('/api/stats');
   } catch (e) {
-    return; // مهمان/خریدار — صفحه آمار فقط فروشنده
+    return;
   }
+  lastStats = stats;
   const th = Number.isFinite(stats.lowStockThreshold) ? stats.lowStockThreshold : 5;
   const thInput = $('#threshold-input');
   if (thInput && document.activeElement !== thInput) thInput.value = th;
 
   const low = stats.lowStockList || [];
   const alertHtml = low.length
-    ? `<div class="stock-alert">
+    ? `<button type="button" class="stock-alert" data-action="go-low-stock" aria-label="نمایش فهرست کالاهای کم‌موجودی">
         <span class="sa-ic">${ICONS.box}</span>
-        <span><b>${fmt(low.length)} محصول</b> زیر آستانهٔ ${fmt(th)} واحد: ${low.map((x) => `${escapeHtml(x.name)} (${fmt(x.quantity)})`).join('، ')}</span>
-      </div>`
+        <span><b>${fmt(low.length)} محصول</b> زیر آستانهٔ ${fmt(th)} واحد — دیدن فهرست</span>
+        <span class="sa-go" aria-hidden="true">←</span>
+      </button>`
     : '';
 
   $('#stat-cards').innerHTML = alertHtml + `
@@ -928,7 +1023,7 @@ async function renderStats() {
     <div class="stat-card"><div class="label">مقدار خرید (بهای کالای فروخته‌شده)</div><div class="value amber">${money(stats.totalCost)}</div><div class="sub">بهای تمام‌شدهٔ اجناس فروخته‌شده</div></div>
     <div class="stat-card"><div class="label">سود خالص</div><div class="value green">${money(stats.totalProfit)}</div><div class="sub">فروش کالا ${money(stats.goodsSales)} − بهای تمام‌شده ${money(stats.totalCost)}<br/>ارسال در این عدد حساب نمی‌شود</div></div>
     <div class="stat-card"><div class="label">ارزش موجودی انبار</div><div class="value">${money(stats.inventoryValue)}</div><div class="sub">به قیمت خرید · ${fmt(stats.productCount)} محصول</div></div>
-    <div class="stat-card"><div class="label">کالاهای کم‌موجودی</div><div class="value ${stats.lowStock > 0 ? 'red' : ''}">${fmt(stats.lowStock)}</div><div class="sub">موجودی ${fmt(th)} یا کمتر</div></div>
+    <button type="button" class="stat-card stat-link" data-action="go-low-stock" aria-label="نمایش کالاهای کم‌موجودی"><div class="label">کالاهای کم‌موجودی</div><div class="value ${stats.lowStock > 0 ? 'red' : ''}">${fmt(stats.lowStock)}</div><div class="sub">موجودی ${fmt(th)} یا کمتر — برای دیدن فهرست کلیک کنید</div></button>
   `;
 
   const rankTable = (rows, type) => {
@@ -988,6 +1083,67 @@ $('#threshold-save').addEventListener('click', async () => {
   } catch (e) {
     toast(e.message, 'error');
   }
+});
+
+/* ---------------- کم‌موجودی‌ها (تب اختصاصی) ---------------- */
+// فروشنده را به تب «کم‌موجودی‌ها» می‌برد؛ کارت آمار و نوار هشدار هر دو همین را صدا می‌زنند.
+window.goLowStock = () => {
+  if (!isSeller()) return;
+  // فقط هش را عوض می‌کنیم؛ route() تب را باز می‌کند و داده را می‌آورد
+  // (اگر هش از قبل همین باشد، hashchange رخ نمی‌دهد → دستی مسیریابی کن)
+  if (location.hash === '#/seller/low-stock') route();
+  else location.hash = '#/seller/low-stock';
+};
+
+function openSellerPage(page) {
+  const btn = $(`.sub-btn[data-page="${page}"]`);
+  if (!btn) return false;
+  $$('.sub-btn').forEach((x) => x.classList.remove('active'));
+  btn.classList.add('active');
+  $$('.page').forEach((p) => p.classList.remove('active'));
+  const box = $(`#page-${page}`);
+  if (!box) return false;
+  box.classList.add('active');
+  return true;
+}
+
+// جدول کامل کالاهای با موجودی ≤ آستانه (تصویر، نام، دسته، موجودی، قیمت خرید، ویرایش)
+function renderLowStock() {
+  const box = $('#low-stock-table tbody');
+  if (!box) return;
+  const stats = lastStats || {};
+  const list = stats.lowStockList || [];
+  const th = Number.isFinite(stats.lowStockThreshold) ? stats.lowStockThreshold : 5;
+  const hint = $('#low-stock-hint');
+  if (hint) hint.textContent = `آستانهٔ هشدار: ${fmt(th)} واحد · ${fmt(list.length)} کالا`;
+
+  $('#low-stock-wrap').hidden = list.length === 0;
+  $('#low-stock-empty').hidden = list.length > 0;
+  if (!list.length) {
+    box.innerHTML = '';
+    return;
+  }
+  box.innerHTML = list
+    .map((p) => {
+      const img = p.image
+        ? `<img class="thumb" src="${p.image}" alt="" />`
+        : `<span class="thumb thumb-empty">${ICONS.box}</span>`;
+      const stockCls = p.quantity === 0 ? 'red' : 'amber';
+      return `<tr>
+        <td>${img}</td>
+        <td><b>${escapeHtml(p.name)}</b></td>
+        <td><span class="badge blue">${escapeHtml(p.category || 'بدون دسته')}</span></td>
+        <td><span class="badge ${stockCls}">${fmt(p.quantity)}</span></td>
+        <td>${money(p.purchasePrice)}</td>
+        <td><button class="btn small ghost" data-action="edit-product" data-id="${p.id}">ویرایش</button></td>
+      </tr>`;
+    })
+    .join('');
+}
+
+$('#low-stock-refresh').addEventListener('click', async () => {
+  await renderStats();
+  renderLowStock();
 });
 
 /* خروجی CSV (فروشنده) */
@@ -1205,7 +1361,7 @@ function renderOrdersMgmt() {
 }
 
 /* ---------------- فروشگاه آنلاین ---------------- */
-const shop = { category: 'all', min: null, max: null, sort: 'new', availability: 'all' };
+const shop = { category: 'all', min: null, max: null, sort: 'new', availability: 'all', dealsOnly: false };
 
 function renderShopCats() {
   const box = $('#shop-cats');
@@ -1229,6 +1385,7 @@ function renderShopCats() {
 
 function filteredProducts() {
   const list = state.products.filter((p) => {
+    if (shop.dealsOnly && !(Number(p.discountPercent) > 0)) return false;
     if (shop.category !== 'all' && p.categoryId !== shop.category) return false;
     if (shop.min != null && p.price < shop.min) return false;
     if (shop.max != null && p.price > shop.max) return false;
@@ -1242,6 +1399,9 @@ function filteredProducts() {
     cheap: (a, b) => a.price - b.price,
     expensive: (a, b) => b.price - a.price,
     name: (a, b) => a.name.localeCompare(b.name, 'fa'),
+    // بیشترین تخفیف اول؛ بین هم‌تخفیف‌ها ارزان‌ترین
+    discount: (a, b) =>
+      (b.discountPercent || 0) - (a.discountPercent || 0) || priceOf(a) - priceOf(b),
   };
   return list.sort(sorters[shop.sort] || sorters.new);
 }
@@ -1259,7 +1419,9 @@ function productCard(p) {
   const ageDays = (Date.now() - Date.parse(p.createdAt || 0)) / 86400000;
   const isNew = ageDays <= 7;
   const isBest = sold >= 5;
+  const off = Number(p.discountPercent) || 0;
   const badges = [
+    off > 0 ? `<span class="p-badge b-off">٪${fmt(off)} تخفیف</span>` : '',
     isNew ? '<span class="p-badge b-new">جدید</span>' : '',
     isBest ? '<span class="p-badge b-best">پرفروش</span>' : '',
     !out && note ? `<span class="p-badge b-low">${escapeHtml(note)}</span>` : '',
@@ -1280,7 +1442,10 @@ function productCard(p) {
         <span>${sold > 0 ? `${fmt(sold)} فروش` : ''}</span>
       </div>
       <div class="p-foot">
-        <div class="p-price">${money(p.price)}</div>
+        <div class="p-price">
+          ${off > 0 ? `<span class="p-old">${money(p.price)}</span>` : ''}
+          ${money(priceOf(p))}
+        </div>
         <button class="btn primary p-add" ${out ? 'disabled' : ''} data-action="add-card" data-id="${p.id}">
           ${out ? 'ناموجود' : '<span>افزودن به سبد</span>'}
         </button>
@@ -1289,17 +1454,37 @@ function productCard(p) {
   </article>`;
 }
 
+// بخش «تخفیف‌های ویژه» بالای گرید: حداکثر ۸ کالای تخفیف‌دار، از بیشترین تخفیف
+const DEALS_MAX = 8;
+
+function renderDeals() {
+  const box = $('#deals');
+  const grid = $('#deals-grid');
+  if (!box || !grid) return;
+  const deals = state.products
+    .filter((p) => Number(p.discountPercent) > 0 && stockOf(p) > 0)
+    .sort((a, b) => (b.discountPercent || 0) - (a.discountPercent || 0) || priceOf(a) - priceOf(b))
+    .slice(0, DEALS_MAX);
+  // اگر هیچ کالای تخفیف‌داری نیست، کل بخش پنهان می‌شود
+  box.hidden = deals.length === 0;
+  grid.innerHTML = deals.map(productCard).join('');
+  $('#all-deals').hidden = deals.length === 0;
+}
+
 function renderShop() {
   const list = filteredProducts();
+  renderDeals();
   $('#shop-grid').innerHTML = list.map(productCard).join('');
   $('#results-count').textContent = `${fmt(list.length)} محصول یافت شد`;
   $('#shop-empty').hidden = list.length > 0;
 
   // شمارنده فقط وقتی فیلتری فعال باشد نمایش داده می‌شود
-  const hasFilter = shop.category !== 'all' || shop.min != null || shop.max != null || shop.availability !== 'all';
+  const hasFilter =
+    shop.dealsOnly || shop.category !== 'all' || shop.min != null || shop.max != null || shop.availability !== 'all';
   $('.results-head').hidden = !hasFilter;
 
   const chips = [];
+  if (shop.dealsOnly) chips.push({ k: 'deals', label: 'فقط تخفیف‌دار' });
   if (shop.category !== 'all') chips.push({ k: 'category', label: `دسته: ${catName(shop.category)}` });
   if (shop.min != null || shop.max != null)
     chips.push({
@@ -1325,6 +1510,7 @@ function renderShop() {
 
 // پاک‌سازی یکی‌یکی با چیپ‌ها
 function clearFilterKey(k) {
+  if (k === 'deals') shop.dealsOnly = false;
   if (k === 'category') shop.category = 'all';
   if (k === 'price') {
     shop.min = null;
@@ -1364,7 +1550,7 @@ function applyPriceFilter() {
 }
 
 function resetFilters() {
-  Object.assign(shop, { category: 'all', min: null, max: null, sort: 'new', availability: 'all' });
+  Object.assign(shop, { category: 'all', min: null, max: null, sort: 'new', availability: 'all', dealsOnly: false });
   $('#shop-search').value = '';
   $('#shop-sort').value = 'new';
   $('#price-min').value = '';
@@ -1401,6 +1587,14 @@ $$('.price-chip').forEach((b) =>
   })
 );
 $('#shop-reset').addEventListener('click', resetFilters);
+// «همهٔ تخفیف‌ها» → گرید با فیلتر «فقط تخفیف‌دار» و مرتب‌سازی «بیشترین تخفیف»
+$('#all-deals').addEventListener('click', () => {
+  shop.dealsOnly = true;
+  shop.sort = 'discount';
+  $('#shop-sort').value = 'discount';
+  renderShop();
+  $('#shop-grid').scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
 $('#clear-filters').addEventListener('click', resetFilters);
 
 /* ---------------- صفحه اختصاصی محصول ---------------- */
@@ -1437,7 +1631,13 @@ function renderProductPage(p) {
             ? `<div class="stock-warn low">${ALERT_IC}<span>${escapeHtml(note)}</span></div>`
             : ''
       }
-      <div class="pp-price">${money(p.price)}</div>
+      <div class="pp-price">
+        ${Number(p.discountPercent) > 0
+          ? `<span class="pp-off-badge">٪${fmt(p.discountPercent)} تخفیف</span>
+             <span class="pp-old">${money(p.price)}</span>`
+          : ''}
+        <span class="pp-final">${money(priceOf(p))}</span>
+      </div>
       <div class="pp-actions">
         <input type="number" id="pp-qty" min="1" value="1" />
         <button class="btn primary big" ${out ? 'disabled' : ''} data-action="add-qty" data-id="${p.id}">
@@ -1843,7 +2043,7 @@ function cartTotals() {
     (acc, c) => {
       const p = productById(c.productId);
       if (!p) return acc;
-      acc.total += p.price * c.quantity;
+      acc.total += priceOf(p) * c.quantity; // قیمت نهایی، نه قیمت اصلی
       acc.count += c.quantity;
       return acc;
     },
@@ -1873,13 +2073,13 @@ function renderCart() {
       const p = productById(c.productId);
       if (!p) return '';
       return `<div class="cart-item">
-        <div class="top"><b>${escapeHtml(p.name)}</b><span>${money(p.price)}</span></div>
+        <div class="top"><b>${escapeHtml(p.name)}</b><span>${money(priceOf(p))}${Number(p.discountPercent) > 0 ? ` <s class="cart-old">${money(p.price)}</s>` : ''}</span></div>
         <div class="qty-row">
           <button data-action="cart-inc" data-id="${p.id}">+</button>
           <span>${fmt(c.quantity)}</span>
           <button data-action="cart-dec" data-id="${p.id}">−</button>
           <button class="btn small danger" data-action="cart-del" data-id="${p.id}">حذف</button>
-          <span class="line-total">${money(p.price * c.quantity)}</span>
+          <span class="line-total">${money(priceOf(p) * c.quantity)}</span>
         </div>
       </div>`;
     })
@@ -1929,6 +2129,7 @@ const ACTIONS = {
   'print-invoice': (el) => printInvoice(Number(el.dataset.id)),
   'cancel-order': (el) => cancelOrder(Number(el.dataset.id)),
   'order-status': (el) => setOrderStatus(Number(el.dataset.id), el.dataset.status),
+  'go-low-stock': () => goLowStock(),
   'rv-login': () => rvLogin(),
   'rv-more': () => rvMore(),
   'rv-submit': () => rvSubmit(),

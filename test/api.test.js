@@ -12,6 +12,7 @@ process.env.PORT = '0';
 process.env.SEED_DEMO = '1'; // نظرات نمونه برای تست‌های seed (پیش‌فرض محصول خاموش است)
 
 const { createApp } = require('../lib/app');
+const { finalPriceOf } = require('../lib/validate');
 const { loadDB, saveDB } = require('../lib/db');
 
 let server;
@@ -143,12 +144,13 @@ test('سفارش: ارقام فارسی + هزینه حمل در جمع کل', a
     checkout: { phone: '۰۹۱۲۱۲۳۴۵۶۷', address: 'تهران، خیابان آزادی، پلاک ۱۲', city: 'تهران', postalCode: '۱۲۳۴۵۶۷۸۹۰', delivery: 'courier', deliveryTime: 'asap' },
   }, buyerToken);
   assert.equal(r.status, 201);
-  assert.equal(r.data.total, p.price + 89000);
+  const unit = finalPriceOf(p.price, p.discountPercent);
+  assert.equal(r.data.total, unit + 89000);
 
   const seller = await j('GET', '/api/state', null, sellerToken);
   const inv = seller.data.invoices.find((x) => x.id === r.data.invoiceId);
   assert.ok(inv, 'فاکتور باید برای فروشنده دیده شود');
-  assert.equal(inv.total, p.price + 89000);
+  assert.equal(inv.total, unit + 89000);
   // سود = حاشیهٔ کالاها؛ ارسال جزو سود نیست
   assert.equal(inv.profit, inv.goodsTotal - inv.cost);
   assert.equal(inv.deliveryFee, 89000);
@@ -165,7 +167,8 @@ test('سفارش تحویل حضوری بدون نشانی', async () => {
     checkout: { phone: '09121234567', delivery: 'pickup' },
   }, buyerToken);
   assert.equal(r.status, 201);
-  assert.equal(r.data.total, p.price); // بدون حمل
+  // قیمت نهایی (پس از تخفیف درصدی) ملاک است نه قیمت اصلی
+  assert.equal(r.data.total, finalPriceOf(p.price, p.discountPercent)); // بدون حمل
 });
 
 test('موجودی کسر می‌شود و سفارش بدون ورود رد می‌شود', async () => {
@@ -527,8 +530,9 @@ test('فاکتور فروش حضوری توسط فروشنده و کم شدن م
   const r = await j('POST', '/api/invoices', { items: [{ productId: p.id, quantity: 2 }], customer: 'مشتری تست', type: 'seller' }, sellerToken);
   assert.equal(r.status, 201);
   assert.equal(r.data.type, 'seller');
-  assert.equal(r.data.total, p.price * 2);
-  assert.equal(r.data.profit, (p.price - p.purchasePrice) * 2);
+  const unit = finalPriceOf(p.price, p.discountPercent);
+  assert.equal(r.data.total, unit * 2);
+  assert.equal(r.data.profit, (unit - p.purchasePrice) * 2);
   assert.equal(loadDB().products.find((x) => x.id === p.id).quantity, before - 2);
 
   const buyerTry = await j('POST', '/api/invoices', { items: [{ productId: p.id, quantity: 1 }] }, buyerToken);

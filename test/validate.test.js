@@ -1,7 +1,7 @@
 /* تست اعتبارسنجی تصفیه حساب، محصول و تصویر */
 const { test } = require('node:test');
 const assert = require('node:assert');
-const { validateCheckout, validateProduct, validateImage, DELIVERY_FEES } = require('../lib/validate');
+const { validateCheckout, validateProduct, validateImage, DELIVERY_FEES, finalPriceOf } = require('../lib/validate');
 
 const items = [
   { price: 100000, quantity: 2, total: 200000, cost: 120000, profit: 80000 },
@@ -78,13 +78,39 @@ test('آیتم خالی رد می‌شود', () => {
 test('محصول: ارقام فارسی و سقف قیمت', () => {
   const ok = validateProduct({ name: 'کتاب', categoryId: 'c1', purchasePrice: '۵۰۰۰', price: '۱۰۰۰۰', quantity: '۳' });
   assert.equal(ok.ok, true);
-  assert.deepEqual(ok.data, { name: 'کتاب', description: '', categoryId: 'c1', purchasePrice: 5000, price: 10000, quantity: 3 });
+  assert.deepEqual(ok.data, { name: 'کتاب', description: '', categoryId: 'c1', purchasePrice: 5000, price: 10000, quantity: 3, discountPercent: 0 });
 
   const big = validateProduct({ name: 'کتاب', categoryId: 'c1', purchasePrice: '1e21', price: 1000, quantity: 1 });
   assert.equal(big.ok, false); // رد کردن 1e21
 
   const neg = validateProduct({ name: 'کتاب', categoryId: 'c1', purchasePrice: -5, price: 1000, quantity: 1 });
   assert.equal(neg.ok, false);
+});
+
+test('محصول: درصد تخفیف ۰ تا ۹۰ و صحیح', () => {
+  const base = { name: 'کتاب', categoryId: 'c1', purchasePrice: 1000, price: 2000, quantity: 1 };
+  assert.equal(validateProduct({ ...base, discountPercent: 0 }).ok, true);
+  assert.equal(validateProduct({ ...base, discountPercent: 90 }).ok, true);
+  assert.equal(validateProduct({ ...base, discountPercent: '۲۵' }).ok, true, 'ارقام فارسی');
+  assert.equal(validateProduct({ ...base, discountPercent: 25 }).data.discountPercent, 25);
+  assert.equal(validateProduct({ ...base }).data.discountPercent, 0, 'پیش‌فرض ۰');
+  assert.equal(validateProduct({ ...base, discountPercent: null }).data.discountPercent, 0);
+  assert.equal(validateProduct({ ...base, discountPercent: '' }).data.discountPercent, 0);
+  for (const bad of [91, -1, 1.5, 'abc', '۱۰۰', 91.2, Infinity, '  ']) {
+    const r = validateProduct({ ...base, discountPercent: bad });
+    assert.equal(r.ok, false, 'باید رد شود: ' + String(bad));
+  }
+});
+
+test('قیمت نهایی: همیشه سمت سرور گرد می‌شود', () => {
+  assert.equal(finalPriceOf(1000000, 20), 800000);
+  assert.equal(finalPriceOf(999, 33), Math.round((999 * 67) / 100));
+  assert.equal(finalPriceOf(0, 50), 0);
+  assert.equal(finalPriceOf(1000, 0), 1000);
+  assert.equal(finalPriceOf(1000, 100), 100, 'درصد بالای ۹۰ به ۹۰ محدود می‌شود');
+  assert.equal(finalPriceOf(-500, 10), 0, 'قیمت منفی صفر می‌شود');
+  assert.equal(finalPriceOf(1000, -5), 1000, 'تخفیف منفی صفر می‌شود');
+  assert.equal(finalPriceOf(123456, 7), Math.round((123456 * 93) / 100)); // گرد شدن با درصد فرد
 });
 
 test('محصول: نام و دسته اجباری', () => {

@@ -475,8 +475,8 @@ body::after {
   display: flex; justify-content: space-between; gap: 10px; width: 100%;
   transition: background 0.24s ease, border-color 0.24s ease, transform 0.24s ease;
 }
-.cat-opt:hover { background: var(--surface-2); transform: translateX(-3px); }
-.cat-opt .count { color: var(--muted); font-size: 13px; }
+.cat-opt:hover { background: var(--surface-2); }
+.cat-opt .count { color: var(--muted); font-size: 13px; flex-shrink: 0; }
 .cat-opt.active {
   background: rgba(231, 111, 54, 0.1); border-color: var(--wine);
   color: var(--wine); font-weight: 700;
@@ -1735,7 +1735,11 @@ body::before {
   padding: 9px 22px; border-radius: 999px;
 }
 .product-card.out .p-thumb img { filter: grayscale(0.65) opacity(0.8); }
-.p-rate { display: flex; align-items: center; gap: 4px; }
+.p-rate { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; max-width: 100%; min-width: 0; }
+/* ردیف ستاره‌ها + عدد: در کارت باریک، عدد زیر ستاره‌ها می‌رود و ستاره‌ها فشرده می‌شوند */
+.p-rate .stars, .p-rate .stars-num { flex-shrink: 0; }
+.p-rate .stars svg { width: 12px; height: 12px; }
+.p-rate .stars-num { white-space: nowrap; overflow-wrap: anywhere; max-width: 100%; }
 .p-foot {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
   flex-wrap: wrap; margin-top: auto; padding-top: 13px; border-top: 1px dashed var(--line);
@@ -1963,3 +1967,304 @@ html.no-anim *, html.no-anim *::before, html.no-anim *::after {
   .cart-fab, .art-stat, .art-card, .art-ring { animation: none !important; }
 }
 
+/* ═══════════════════════════════════════════════════════════════
+   راند ۱۵ — مهار سرریز متن/المان در همهٔ صفحه‌ها و همهٔ عرض‌ها
+   لایه‌ها: (۱) قاعدهٔ عمومی دادهٔ کاربر  (۲) کانتینرهای flex/grid
+           (۳) اصلاح‌های نقطه‌ای صفحه‌به‌صفحه  (۴) آستانه‌های کوچک
+   همه در انتهای فایل‌اند تا بر قاعده‌های پایه و بازطراحی غالب شوند.
+   ═══════════════════════════════════════════════════════════════ */
+
+/* ── ۱) قاعدهٔ عمومی: متنِ دادهٔ کاربر هرگز از کادرش بیرون نزند ──
+   نام/توضیح محصول، نام دسته، نام مشتری، نام کاربری، نشانی، متن نظر. */
+.p-name, .p-desc, .p-cat, .pp-desc, .pp-seller, .rv-text, .rv-why,
+.inv-items span, .inv-ship, .co-item span, .co-item b,
+.chip, .cat-opt span, .user-chip, .date, .no,
+.pp-info h2, .rank-card td, .rank-card th,
+.print-meta, .print-doc td, .print-doc th,
+.day-label, .foot-line, .foot-about p, .artist-text {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+/* حداقل‌عرض صفر برای آیتم‌های flex/grid متنی — بدون این، فرزندِ متن
+   نمی‌تواند کوچک‌تر از محتوای خود شود و کل ردیف را بیرون می‌برد. */
+.p-name, .p-desc, .p-cat, .pp-desc, .pp-seller, .rv-text, .rv-why,
+.inv-items span, .inv-ship, .co-item b, .co-item span,
+.chip, .cat-opt, .cat-opt span, .date, .no, .money, .money > span,
+.stat-card .value, .stat-card .label, .stat-card .sub,
+.doc-line, .tab, .search-count, .results-head, .page-head, .head-actions {
+  min-width: 0;
+}
+
+/* ── ۲) کانتینرهای flex/grid: اجازهٔ کوچک شدن + wrap ── */
+.topbar, .top-actions, .main-nav, .brand,
+.hero-inner, .hero-copy, .hero-art, .hero-search, .hero-chips,
+.shop-layout, .shop-main, .filters, .results-head, .active-chips,
+.product-card, .p-media, .p-body, .p-meta, .p-foot, .p-foot .p-price,
+.product-page, .pp-gallery, .pp-info, .pp-actions, .pp-facts, .pp-related,
+.reviews-block, .rv-title-row, .rv-form-card, .rv-card, .rv-head, .rv-body,
+.rv-stars-wrap, .rv-form-foot, .rv-summary,
+.cart-drawer, .drawer-head, .cart-items, .cart-item, .cart-item .top, .qty-row, .cart-foot,
+.checkout-layout, .checkout-form, .co-section, .co-summary, .co-items, .co-item, .co-lines,
+.two-col, .three-col, .deliver-opts, .deliver-opt, .do-body,
+.invoice-list, .inv-card, .inv-head, .inv-items, .inv-ship,
+.stat-grid, .stat-card, .rank-grid, .rank-card, .chart-card, .days, .day,
+.invoice-builder, .invoice-summary, .row-actions, .inline-form, .chip-list,
+.modal, .modal-head, .stack-form, .modal-foot, .price-warn, .img-upload,
+.page, .view, .subnav {
+  min-width: 0;
+}
+.inv-head, .inv-items, .row-actions, .head-actions, .p-foot, .p-meta,
+.hero-search, .hero-chips, .pp-actions, .pp-facts, .qty-row, .rv-stars-wrap,
+.rv-form-foot, .co-lines, .do-body, .invoice-summary, .modal-foot, .active-chips {
+  flex-wrap: wrap;
+}
+/* دکمه‌ها هرگز فشرده/بریده نشوند؛ والدِ خودشان wrap می‌کند */
+.btn, .nav-btn, .sub-btn, .auth-tab, .theme-switch, .icon-btn,
+.p-add, .price-chip, .seg-btn, .hero-chip, .cart-fab {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+/* جدول‌ها همیشه داخل .table-wrap (overflow:auto) باشند */
+.table-wrap { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.table { min-width: 100%; }
+.table-wrap table { min-width: 560px; }
+
+/* ── ۳) اصلاح‌های نقطه‌ای ── */
+
+/* ۳-الف) هدر: در عرض کم، دکمهٔ ورود فشرده می‌شود و هدر wrap می‌کند
+   (قبلاً .top-actions با «margin-inline-start:auto» و دکمهٔ ۱۸۶px از لبهٔ
+   چپ ۵۸px بیرون می‌زد و اسکرول افقی می‌ساخت). */
+/* توجه: grid-template-columns هدر دست نمی‌خورد — قاعدهٔ @media 900px
+   (auto auto + دو ردیف) باید برنده بماند؛ فقط اجزای داخلش مهار می‌شوند. */
+.top-actions { min-width: 0; max-width: 100%; flex-wrap: wrap; row-gap: 6px; }
+/* #user-box و #auth-box هم فرزند flex‌اند؛ بدون min-width:0 عرض ذاتی
+   (نام کاربری + «خروج») از ستون هدر بیرون می‌زد. */
+#user-box, #auth-box { min-width: 0; max-width: 100%; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+#user-box[hidden], #auth-box[hidden] { display: none; }
+.user-chip { min-width: 0; max-width: min(46vw, 170px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#auth-open { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.brand { min-width: 0; }
+.brand > div { min-width: 0; }
+.brand h1, .brand small { white-space: nowrap; }
+
+/* ۳-ب) صفحهٔ محصول: h2 نام و .pp-desc در عرض کم بیرون می‌زدند */
+.pp-info h2 { overflow-wrap: anywhere; word-break: break-word; max-width: 100%; }
+.pp-desc { overflow-wrap: anywhere; word-break: break-word; max-width: 100%; }
+.pp-gallery img { max-width: 100%; height: auto; }
+/* نشان‌های .pp-facts متن بلند (نام دسته) دارند؛ wrap و wrap متن هر دو لازم است */
+.pp-facts .badge { white-space: normal; max-width: 100%; min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
+
+/* ۳-ج) کارت محصول: قیمت و دکمهٔ افزودن در ردیف باریک دو خطی شوند
+   و دکمه هرگز از کارت بیرون نزند. */
+.p-foot { gap: 8px 10px; }
+.p-foot .p-price { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.p-add { flex: 0 0 auto; max-width: 100%; }
+.p-add span { overflow-wrap: anywhere; white-space: normal; }
+
+/* ۳-د) تسویه‌حساب: .co-item b و span سرریز می‌کردند */
+.co-item { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.co-item span, .co-item b { min-width: 0; max-width: 100%; }
+.co-item b { flex: 0 1 auto; }
+.co-lines > div { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.co-lines b { min-width: 0; overflow-wrap: anywhere; }
+
+/* ۳-ه) فاکتور/سفارش: نام کالا، .inv-ship و .money داخل .inv-head */
+.inv-items { display: flex; flex-direction: column; gap: 6px; }
+.inv-items span { display: block; max-width: 100%; }
+.inv-head { row-gap: 8px; }
+.inv-head .money { display: flex; flex-wrap: wrap; gap: 6px 14px; max-width: 100%; margin-inline-start: auto; }
+.inv-head .money > span { white-space: normal; }
+.inv-head .date { flex: 1 1 160px; min-width: 0; }
+.inv-ship { max-width: 100%; overflow-wrap: anywhere; word-break: break-word; }
+.inv-card { max-width: 100%; overflow: hidden; }
+
+/* ۳-و) فاکتور جدید: در موبایل تک‌ستونه و جدول اقلام داخل .table-wrap */
+.invoice-builder > .card { min-width: 0; max-width: 100%; }
+#inv-items-wrap { border: 0; background: transparent; border-radius: 0; }
+#inv-items-table { min-width: 460px; }
+.invoice-summary > div { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.invoice-summary b { min-width: 0; overflow-wrap: anywhere; }
+#inv-customer, #inv-qty, #inv-product { max-width: 100%; }
+#inv-product { text-overflow: ellipsis; }
+#inv-item-form { display: grid; grid-template-columns: 1fr; gap: 10px; }
+#inv-item-form .btn { width: 100%; }
+#inv-item-form label, #inv-item-form input, #inv-item-form select { width: 100%; min-width: 0; }
+@media (max-width: 900px) {
+  /* فاکتور جدید: تک‌ستونه؛ جدول اقلام داخل .table-wrap اسکرول افقی می‌گیرد */
+  .invoice-builder { grid-template-columns: minmax(0, 1fr); }
+  .invoice-builder > .card { padding: 16px; }
+  #inv-items-wrap { margin-inline: -8px; }
+}
+
+/* ۳-ز) دسته‌بندی: دکمهٔ «افزودن دسته» و فرم درون‌خطی */
+.inline-form { display: flex; gap: 8px; align-items: center; }
+.inline-form input { min-width: 0; flex: 1 1 160px; }
+.inline-form .btn { flex: 0 0 auto; white-space: nowrap; }
+.chip { max-width: 100%; }
+.chip .count { white-space: nowrap; }
+
+/* ۳-ح) رتبه‌بندی: جدول‌ها بیرون از .rank-card می‌زدند — داخل wrapper اسکرول */
+.rank-card { overflow: hidden; }
+.rank-card .table { min-width: 100%; table-layout: fixed; }
+.rank-card th, .rank-card td { overflow-wrap: anywhere; word-break: break-word; white-space: normal; }
+.rank-card td:first-child, .rank-card th:first-child { width: 34px; }
+
+/* ۳-ط) نمودار روزانه: برچسب روز در ≤۳۹۰px */
+/* انتخابگر باید به اندازهٔ .daily-chart .day-label خاص باشد تا غالب شود */
+.daily-chart .day { min-width: 0; }
+.daily-chart .day-label {
+  display: block; max-width: 100%; text-align: center;
+  white-space: nowrap; overflow: hidden; text-overflow: clip;
+  font-variant-numeric: tabular-nums;
+}
+.daily-chart .days { display: flex; align-items: flex-end; gap: 6px; min-width: 0; overflow-x: auto; }
+.days-legend { overflow-wrap: anywhere; }
+
+/* ۳-ی) مودال‌ها و فرم‌ها هرگز از صفحه بیرون نزنند */
+.modal { max-width: calc(100vw - 24px); overflow-x: hidden; }
+.modal input, .modal select, .modal textarea { max-width: 100%; }
+.auth-modal { max-width: calc(100vw - 24px); }
+.img-upload { max-width: 100%; }
+#p-image-preview { max-width: 100%; height: auto; }
+
+/* ۳-ک) هیرو: art-panel با inset صفرِ سمت داخل، و لایه‌های تزئینی
+   (حلقه/کارت‌ها) داخل پنل کلیپ شوند تا اسکرول افقی نسازند. */
+.hero { max-width: 100%; overflow: hidden; }
+.hero-inner { min-width: 0; }
+.hero-art { overflow: hidden; }
+.art-panel { inset: 14px 14px 14px 0; max-width: 100%; }
+/* حلقهٔ تزئینی از لبهٔ پنل بیرون می‌زد؛ با شروع از لبهٔ داخلِ خودش می‌مانَد */
+.art-ring { left: 0; bottom: 0; max-width: 100%; max-height: 100%; }
+.hero h2, .hero-sub { overflow-wrap: anywhere; }
+
+/* ۳-ل) تب‌های فروشنده و صفحه‌ها */
+.subnav { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; }
+.page-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; justify-content: space-between; }
+.page-head h2, .page-head .hint { min-width: 0; overflow-wrap: anywhere; }
+
+/* ── ۴) آستانه‌های کوچک ── */
+@media (max-width: 560px) {
+  /* هدر: دکمهٔ ورود فشرده (آیکون + متن کوتاه) تا در ۳۲۰px جا شود */
+  #auth-open { padding-inline: 10px; font-size: 12.5px; gap: 5px; }
+  #auth-open .btn-ic { width: 15px; height: 15px; }
+  #auth-open .btn-label { font-size: 0; }
+  #auth-open .btn-label::after { content: 'ورود'; font-size: 12.5px; }
+  .top-actions { gap: 8px; }
+  .ts-label { display: none; }
+  .hero-copy { padding: 22px 16px; }
+  .hero h2 { font-size: 22px; }
+  .art-stat { top: 12px; inset-inline-end: 12px; padding: 10px 14px; }
+  .art-stat b { font-size: 24px; }
+  .art-card { padding: 10px 12px; gap: 9px; }
+  .art-card-a { bottom: 70px; inset-inline-end: 10px; }
+  .art-card-b { bottom: 14px; inset-inline-start: 10px; }
+  .art-ic { width: 30px; height: 30px; }
+  .daily-chart .days { gap: 3px; }
+  .daily-chart .day-label { font-size: 9px; }
+}
+
+/* ≤390px: نمودار و برچسب روز خواناتر و بدون سرریز */
+@media (max-width: 390px) {
+  .daily-chart .day-label { font-size: 8.5px; letter-spacing: -0.2px; }
+  .daily-chart .days { gap: 2px; }
+  .p-foot .p-price { font-size: 15.5px; }
+  .p-add { padding: 8px 10px; font-size: 12px; }
+}
+
+/* ── راند ۱۵: کارت آمار کلیک‌پذیر + نوار هشدار + تب کم‌موجودی‌ها ── */
+.stat-link {
+  text-align: start; cursor: pointer; font: inherit; color: inherit;
+  border: 1px solid var(--line); /* همان ظاهر stat-card */
+  width: 100%; position: relative;
+}
+.stat-link:hover { border-color: var(--gold); transform: translateY(-2px); }
+.stat-link:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.stat-link .sub { color: var(--muted); }
+.stat-link::after {
+  content: '←'; position: absolute; inset-inline-end: 14px; top: 14px;
+  color: var(--gold-ink); font-size: 15px; opacity: 0.75;
+}
+
+.stock-alert {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  width: 100%; text-align: start; font: inherit; cursor: pointer;
+  color: inherit;
+}
+.stock-alert .sa-go { margin-inline-start: auto; font-size: 16px; font-weight: 800; }
+.stock-alert:hover { border-color: var(--gold); }
+.stock-alert:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+
+/* جدول کم‌موجودی‌ها */
+#low-stock-table .thumb { width: 42px; height: 42px; border-radius: 10px; object-fit: cover; }
+#low-stock-table .thumb-empty {
+  display: grid; place-items: center; background: var(--surface-2);
+  border: 1px solid var(--line); color: var(--muted);
+}
+#low-stock-table .thumb-empty svg { width: 20px; height: 20px; }
+#low-stock-table td { vertical-align: middle; }
+
+/* ── راند ۱۵: تخفیف درصدی — نشان، قیمت خط‌خورده، قیمت نهایی، بخش ویژه ── */
+
+/* نشان «٪X تخفیف» روی کارت (رنگ برند؛ نه تم جدید) */
+.p-badge.b-off {
+  background: linear-gradient(140deg, #E76F36, #D05E2A);
+  color: #FFF9F0; border-color: transparent; font-weight: 800;
+  box-shadow: 0 6px 14px -7px rgba(231, 111, 54, 0.8);
+}
+
+/* قیمت: اصلی خط‌خورده + نهایی برجسته */
+.p-price { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.p-old {
+  font-size: 12px; font-weight: 600; color: var(--muted);
+  text-decoration: line-through; text-decoration-thickness: 1.5px;
+  overflow-wrap: anywhere;
+}
+.pp-price { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.pp-old {
+  font-size: 17px; font-weight: 600; color: var(--muted);
+  text-decoration: line-through; text-decoration-thickness: 1.5px;
+}
+.pp-final { font-weight: 800; }
+.pp-off-badge {
+  background: linear-gradient(140deg, #E76F36, #D05E2A); color: #FFF9F0;
+  font-size: 12px; font-weight: 800; padding: 4px 10px; border-radius: 999px;
+  white-space: nowrap;
+}
+.cart-old { font-size: 11.5px; color: var(--muted); font-weight: 500; margin-inline-start: 4px; }
+
+/* بخش «تخفیف‌های ویژه» بالای گرید */
+.deals { margin: 0 0 34px; }
+.deals[hidden] { display: none; }
+.deals-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; flex-wrap: wrap; margin-bottom: 16px;
+}
+.deals-head h2 {
+  display: flex; align-items: center; gap: 10px; margin: 0;
+  font-size: clamp(18px, 2.2vw, 24px); font-weight: 800; letter-spacing: -0.4px;
+}
+.deals-ic {
+  display: grid; place-items: center; width: 34px; height: 34px; border-radius: 11px;
+  background: linear-gradient(140deg, rgba(231, 111, 54, 0.16), rgba(231, 111, 54, 0.06));
+  color: #D05E2A; border: 1px solid rgba(231, 111, 54, 0.3);
+}
+.deals-ic svg { width: 19px; height: 19px; }
+/* در بخش ویژه کارت‌ها کمی فشرده‌تر و حداکثر ۴ ستون */
+.deals-grid { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)) !important; gap: 16px !important; }
+@media (max-width: 560px) {
+  .deals-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)) !important; gap: 12px !important; }
+}
+@media (max-width: 430px) {
+  .deals-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+}
+
+/* جعبهٔ «قیمت نهایی» در مودال */
+.final-price-box {
+  display: flex; flex-direction: column; justify-content: center; gap: 3px;
+  background: var(--surface-2); border: 1px dashed var(--line-strong);
+  border-radius: 12px; padding: 10px 14px; min-width: 0;
+}
+.fp-label { font-size: 11.5px; color: var(--muted); font-weight: 700; letter-spacing: 0.3px; }
+.final-price-box b { font-size: 17px; font-weight: 800; color: var(--wine); overflow-wrap: anywhere; }
+:root[data-theme='dark'] .final-price-box b { color: var(--gold-ink); }
+.fp-note { font-size: 11px; color: var(--muted); }
