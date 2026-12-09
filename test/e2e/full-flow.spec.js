@@ -42,11 +42,20 @@ if (process.env.E2E) {
     await expect(page.locator('.results-head')).toBeHidden();
 
     // صفحهٔ محصول + بخش نظرات
-    await page.click('#shop-grid .product-card >> nth=0');
+    // کالایی را انتخاب کن که نظر نمونه دارد (seed گسترش‌یافته: نه لزوماً اولی)
+    const st0 = await (await page.request.get('/api/state')).json();
+    let withReview = null;
+    for (const x of st0.products) {
+      const rv = await (await page.request.get(`/api/products/${x.id}/reviews`)).json();
+      if (((rv.reviews || rv.items || []).length) > 0) { withReview = x; break; }
+    }
+    if (withReview) await page.goto('/#/product/' + withReview.id);
+    else await page.click('#shop-grid .product-card >> nth=0');
     await expect(page).toHaveURL(/#\/product\//);
     await expect(page.locator('#product-page h2')).toBeVisible();
     await expect(page.locator('#reviews-block')).toBeVisible();
-    await expect(page.locator('#reviews-block .rv-card').first()).toBeVisible();
+    // نظر نمونه فقط با SEED_DEMO بذر می‌شود؛ اگر موجود بود باید دیده شود
+    if (withReview) await expect(page.locator('#reviews-block .rv-card').first()).toBeVisible();
 
     // افزودن به سبد از صفحهٔ محصول (data-action بدون هندلر inline)
     await page.click('[data-action="add-qty"]');
