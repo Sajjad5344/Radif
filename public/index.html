@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ردیف | فروشگاه و مدیریت فروش</title>
-  <script>document.documentElement.dataset.theme = localStorage.getItem('radif_theme') || 'light';</script>
+  <script src="theme-boot.js"></script>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -60,10 +60,10 @@
           </form>
           <div class="hero-chips">
             <span class="chip-label">پرطرفدار:</span>
-            <button type="button" class="hero-chip" onclick="location.hash='#/search?q=الکترونیک'">الکترونیک</button>
-            <button type="button" class="hero-chip" onclick="location.hash='#/search?q=خوراکی'">خوراکی</button>
-            <button type="button" class="hero-chip" onclick="location.hash='#/search?q=پوشاک'">پوشاک</button>
-            <button type="button" class="hero-chip" onclick="location.hash='#/search?q=لوازم خانگی'">لوازم خانگی</button>
+            <button type="button" class="hero-chip" data-action="go" data-href="#/search?q=الکترونیک">الکترونیک</button>
+            <button type="button" class="hero-chip" data-action="go" data-href="#/search?q=خوراکی">خوراکی</button>
+            <button type="button" class="hero-chip" data-action="go" data-href="#/search?q=پوشاک">پوشاک</button>
+            <button type="button" class="hero-chip" data-action="go" data-href="#/search?q=لوازم خانگی">لوازم خانگی</button>
           </div>
         </div>
         <div class="hero-art" aria-hidden="true">

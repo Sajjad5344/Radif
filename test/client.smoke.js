@@ -83,6 +83,9 @@ test('بارگذاری صفحه بدون خطای JS + تم پیش‌فرض تا
   assert.equal(doc.querySelector('link[href*="playfair"]'), null);
   assert.equal(doc.querySelector('link[href*="noto"]'), null);
   assert.ok(doc.querySelector('link[href="style.css"]'), 'main stylesheet link');
+  // هیچ هندلر inline در DOM نیست — سپر script-src-attr 'none' بدون از کار افتادن دکمه‌ها
+  assert.equal(doc.querySelectorAll('[onclick], [onchange], [onsubmit], [oninput]').length, 0, 'no inline handlers');
+  assert.ok(doc.querySelector('[data-action="go"]'), 'data-action delegation present');
   assert.equal(doc.querySelector('link[href*="index.css"]'), null, 'broken font css link removed');
   dom.window.close();
 });
@@ -239,12 +242,11 @@ test('صفحهٔ محصول: هشدار کم‌موجودی، امتیاز ست�
   const { dom, errors } = await makeDom('#/product/' + sam.id);
   const doc = dom.window.document;
 
-  // هشدار موجودی از مقدار واقعی دیتابیس (۲ → «فقط ۲ باقی مانده»)
+  // هشدار موجودی از مقدار واقعی دیتابیس (عدد نمایش‌داده‌شده باید با lowStockQty سرور بخواند)
   const warn = await waitFor(() => doc.querySelector('.stock-warn.low'));
   assert.ok(warn, 'هشدار کم‌موجودی نمایش داده شد');
-  assert.ok(warn.textContent.includes('فقط'), warn.textContent);
   assert.ok(warn.textContent.includes('باقی مانده'), warn.textContent);
-  assert.ok(warn.textContent.includes('۲'), 'عدد واقعی موجودی: ' + warn.textContent);
+  assert.ok(warn.textContent.includes(String(sam.lowStockQty).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d])), 'عدد واقعی موجودی: ' + warn.textContent);
 
   // بخش نظرات با دادهٔ نمونه
   const card = await waitFor(() => doc.querySelector('#reviews-block .rv-card'));

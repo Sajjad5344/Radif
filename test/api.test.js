@@ -299,11 +299,51 @@ test('هدرهای امنیتی (helmet) روی پاسخ‌ها هستند', asy
   assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
   const csp = res.headers.get('content-security-policy') || '';
   assert.ok(csp.includes('default-src'), 'CSP present');
-  // onclickهای inline باید کار کنند — helmet پیش‌فرض script-src-attr none می‌گذارد
-  assert.ok(csp.includes("script-src-attr 'unsafe-inline'"), 'script-src-attr must allow inline: ' + csp.slice(0, 160));
+  // هندلرهای inline حذف شده‌اند (data-action) — سپر باید کامل باشد
+  assert.ok(csp.includes("script-src-attr 'none'"), 'script-src-attr none: ' + csp.slice(0, 200));
+  assert.ok(!csp.includes("script-src-attr 'unsafe-inline'"), 'no unsafe-inline on script-src-attr');
+  assert.ok(!csp.includes("script-src 'self' 'unsafe-inline'"), 'no unsafe-inline on script-src');
+  assert.ok(csp.includes("style-src 'self' 'unsafe-inline'"), 'inline style attrs still allowed for stars');
   // سایت روی HTTP سرو می‌شود — نباید به https ارتقا دهد و HSTS ندهد
   assert.ok(!csp.includes('upgrade-insecure-requests'), 'no upgrade-insecure-requests');
   assert.equal(res.headers.get('strict-transport-security'), null, 'no HSTS on HTTP');
+});
+
+test('فایل ناموجود /img با 404 جواب می‌دهد نه صفحهٔ HTML با 200', async () => {
+  const miss = await fetch(base + '/img/does-not-exist.png');
+  assert.equal(miss.status, 404, 'missing image must be 404, got ' + miss.status);
+  const ct = miss.headers.get('content-type') || '';
+  assert.ok(!ct.includes('text/html') || miss.status === 404, 'no silent HTML fallback');
+  // فایل موجود همچنان سرو می‌شود
+  const st = await (await fetch(base + '/api/state')).json();
+  const withImg = st.products.find((p) => p.image);
+  const ok = await fetch(base + withImg.image);
+  assert.equal(ok.status, 200);
+});
+
+test('اسکریپت بوت تم خارجی است (نه inline) و سرو می‌شود', async () => {
+  const html = await (await fetch(base + '/')).text();
+  assert.ok(html.includes('<script src="theme-boot.js">'), 'external theme boot');
+  assert.ok(!html.includes('<script>document.documentElement'), 'no inline bootstrap script');
+  const boot = await fetch(base + '/theme-boot.js');
+  assert.equal(boot.status, 200);
+  assert.ok((boot.headers.get('content-type') || '').includes('javascript'));
+});
+
+test('آپلود متنِ ساده با پیشوند data:image/png رد می‌شود (امضای بایتی)', async () => {
+  const fake = 'data:image/png;base64,' + Buffer.from('hello world, this is plain text not an image!!').toString('base64');
+  const r = await j('POST', '/api/products', {
+    name: 'کالای تست تصویر جعلی',
+    categoryId: loadDB().categories[0].id,
+    purchasePrice: 100,
+    price: 200,
+    quantity: 1,
+    image: fake,
+  }, sellerToken);
+  assert.equal(r.status, 400, JSON.stringify(r.data));
+  // و آپلود مستقیم هم همین‌طور
+  const up = await j('POST', `/api/products/${loadDB().products[0].id}/image`, { image: fake }, sellerToken);
+  assert.equal(up.status, 400);
 });
 
 test('فایل‌های فونت وزیرمتن از مسیر /fonts سرو می‌شوند', async () => {

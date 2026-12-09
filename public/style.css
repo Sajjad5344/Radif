@@ -1919,3 +1919,18 @@ body::before {
   .rv-form-foot { flex-direction: column; align-items: stretch; }
   .rv-form-foot .btn { width: 100%; }
 }
+
+/* ── راند ۱۲: احترام به ترجیح کاهش حرکت ───────────────────
+   انیمیشن‌های بی‌نهایت (فابریک سبد، نقطه‌چین پس‌زمینه و…) با
+   prefers-reduced-motion خاموش می‌شوند — هم برای دسترس‌پذیری،
+   هم برای پایداری کلیک در تست‌های خودکار مرورگری (Playwright). */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .cart-fab, .art-stat, .art-card, .art-ring { animation: none !important; }
+}
+

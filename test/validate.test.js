@@ -94,10 +94,28 @@ test('محصول: نام و دسته اجباری', () => {
 
 test('تصویر: فرمت و حجم', () => {
   assert.equal(validateImage('').ok, true);
-  const png = 'data:image/png;base64,' + 'A'.repeat(100);
-  assert.equal(validateImage(png).ok, true);
+  // PNG واقعی (امضا: 89 50 4E 47)
+  const realPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  assert.equal(validateImage(realPng).ok, true);
   assert.equal(validateImage('data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=').ok, false);
   assert.equal(validateImage('javascript:alert(1)').ok, false);
   const big = 'data:image/png;base64,' + 'A'.repeat(Math.ceil((501 * 1024 * 4) / 3));
   assert.equal(validateImage(big).ok, false);
+});
+
+test('تصویر: امضای بایتی — متن ساده با پیشوند تصویر رد می‌شود', () => {
+  const text = 'data:image/png;base64,' + Buffer.from('hello world, this is plain text not an image!!').toString('base64');
+  assert.equal(validateImage(text).ok, false, 'متن نباید به‌عنوان png پذیرفته شود');
+  // JPEG واقعی (FF D8 FF)
+  const jpeg = 'data:image/jpeg;base64,' + Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01]).toString('base64');
+  assert.equal(validateImage(jpeg).ok, true);
+  // GIF واقعی (GIF8)
+  const gif = 'data:image/gif;base64,' + Buffer.from('GIF89a' + '\x01\x00\x01\x00\x00').toString('binary').split('').map((c) => c).join('');
+  assert.equal(validateImage('data:image/gif;base64,' + Buffer.from([0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 0, 1, 0]).toString('base64')).ok, true);
+  // WEBP واقعی (RIFF....WEBP)
+  const webp = Buffer.concat([Buffer.from('RIFF'), Buffer.from([0x24, 0, 0, 0]), Buffer.from('WEBP'), Buffer.from('VP8 ')]);
+  assert.equal(validateImage('data:image/webp;base64,' + webp.toString('base64')).ok, true);
+  // نوع اعلام‌شده با محتوا نمی‌خواند → رد
+  const lie = 'data:image/png;base64,' + Buffer.from([0xff, 0xd8, 0xff, 0xe0]).toString('base64');
+  assert.equal(validateImage(lie).ok, false, 'jpeg با اعلام png رد می‌شود');
 });

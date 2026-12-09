@@ -557,8 +557,8 @@ function renderProductTable() {
         <td style="color:${profit > 0 ? 'var(--green)' : 'var(--red)'}">${money(profit)}</td>
         <td>
           <div class="row-actions" style="margin:0">
-            <button class="btn small ghost" onclick="editProduct('${p.id}')">ویرایش</button>
-            <button class="btn small danger" onclick="deleteProduct('${p.id}')">حذف</button>
+            <button class="btn small ghost" data-action="edit-product" data-id="${p.id}">ویرایش</button>
+            <button class="btn small danger" data-action="del-product" data-id="${p.id}">حذف</button>
           </div>
         </td>
       </tr>`;
@@ -753,7 +753,7 @@ function renderCategories() {
       const count = state.products.filter((p) => p.categoryId === c.id).length;
       return `<div class="chip">
         ${escapeHtml(c.name)} <span class="count">${fmt(count)} محصول</span>
-        <button class="x" onclick="deleteCategory('${c.id}')" title="حذف">✕</button>
+        <button class="x" data-action="del-category" data-id="${c.id}" title="حذف">✕</button>
       </div>`;
     })
     .join('');
@@ -809,7 +809,7 @@ function renderInvoiceDraft() {
           <td>${fmt(d.quantity)}</td>
           <td>${money(p.price)}</td>
           <td><b>${money(p.price * d.quantity)}</b></td>
-          <td><button class="btn small danger" onclick="removeDraftLine('${p.id}')">حذف</button></td>
+          <td><button class="btn small danger" data-action="del-draft" data-id="${p.id}">حذف</button></td>
         </tr>`;
       })
       .join('');
@@ -873,7 +873,7 @@ function renderInvoices() {
           <span class="no">فاکتور #${fmt(inv.id)}</span>
           ${badge}
           <span class="date">${escapeHtml(inv.customer)} · ${d}</span>
-          <button class="btn small ghost" onclick="printInvoice(${inv.id})">چاپ</button>
+          <button class="btn small ghost" data-action="print-invoice" data-id="${inv.id}">چاپ</button>
           <span class="money">
             <span>فروش: <b>${money(inv.total)}</b></span>
             <span>خرید: <b>${money(inv.cost)}</b></span>
@@ -1146,7 +1146,7 @@ window.cancelOrder = async (id) => {
 const cancelBtn = (inv, cls) => {
   const st = ORDER_STATUS[inv.status] ? inv.status : 'pending';
   if (st !== 'pending' && st !== 'confirmed') return '';
-  return `<button class="btn danger small ${cls}" onclick="cancelOrder(${inv.id})">لغو سفارش</button>`;
+  return `<button class="btn danger small ${cls}" data-action="cancel-order" data-id="${inv.id}">لغو سفارش</button>`;
 };
 
 /* ---------------- مدیریت سفارش‌ها (فروشنده) ---------------- */
@@ -1196,7 +1196,7 @@ function renderOrdersMgmt() {
             : ''
         }
         <div class="row-actions">
-          ${actions.map(([next, label]) => `<button class="btn primary small" onclick="setOrderStatus(${inv.id}, '${next}')">${label}</button>`).join('')}
+          ${actions.map(([next, label]) => `<button class="btn primary small" data-action="order-status" data-id="${inv.id}" data-status="${next}">${label}</button>`).join('')}
           ${cancelBtn(inv, 'cancel-seller')}
         </div>
       </div>`;
@@ -1264,7 +1264,7 @@ function productCard(p) {
     isBest ? '<span class="p-badge b-best">پرفروش</span>' : '',
     !out && note ? `<span class="p-badge b-low">${escapeHtml(note)}</span>` : '',
   ].join('');
-  return `<article class="product-card${out ? ' out' : ''}" onclick="location.hash='#/product/${p.id}'">
+  return `<article class="product-card${out ? ' out' : ''}" data-action="go" data-href="#/product/${p.id}">
     <div class="p-media">
       ${thumbHtml(p)}
       ${badges ? `<div class="p-badges">${badges}</div>` : ''}
@@ -1281,7 +1281,7 @@ function productCard(p) {
       </div>
       <div class="p-foot">
         <div class="p-price">${money(p.price)}</div>
-        <button class="btn primary p-add" ${out ? 'disabled' : ''} onclick="event.stopPropagation();addFromCard(this, '${p.id}')">
+        <button class="btn primary p-add" ${out ? 'disabled' : ''} data-action="add-card" data-id="${p.id}">
           ${out ? 'ناموجود' : '<span>افزودن به سبد</span>'}
         </button>
       </div>
@@ -1440,7 +1440,7 @@ function renderProductPage(p) {
       <div class="pp-price">${money(p.price)}</div>
       <div class="pp-actions">
         <input type="number" id="pp-qty" min="1" value="1" />
-        <button class="btn primary big" ${out ? 'disabled' : ''} onclick="addToCart('${p.id}', Number(document.getElementById('pp-qty').value))">
+        <button class="btn primary big" ${out ? 'disabled' : ''} data-action="add-qty" data-id="${p.id}">
           ${out ? 'ناموجود' : 'افزودن به سبد خرید'}
         </button>
       </div>
@@ -1452,7 +1452,7 @@ function renderProductPage(p) {
       </div>
       <div id="rv-form"></div>
       <div class="rv-list" id="rv-list"><div class="rv-empty">در حال بارگذاری نظرات…</div></div>
-      <div class="rv-more-row"><button class="btn ghost" id="rv-more" hidden onclick="window.rvMore()">نمایش نظرات بیشتر</button></div>
+      <div class="rv-more-row"><button class="btn ghost" id="rv-more" hidden data-action="rv-more">نمایش نظرات بیشتر</button></div>
     </section>
     ${
       related.length
@@ -1512,7 +1512,7 @@ function renderRvForm() {
   if (!currentUser) {
     box.innerHTML = `<div class="rv-login">
       <div class="rv-login-text"><b>نظر بدهید</b><span>برای ثبت نظر، پاسخ و واکنش وارد حساب شوید.</span></div>
-      <button class="btn primary" onclick="window.rvLogin()">ورود / ثبت‌نام</button>
+      <button class="btn primary" data-action="rv-login">ورود / ثبت‌نام</button>
     </div>`;
     return;
   }
@@ -1523,7 +1523,7 @@ function renderRvForm() {
       ${[1, 2, 3, 4, 5]
         .map(
           (n) =>
-            `<button type="button" class="rv-star" data-n="${n}" onclick="window.rvStarPick(${n})" aria-label="${fmt(n)} ستاره">${STAR_SVG}</button>`
+            `<button type="button" class="rv-star" data-n="${n}" data-action="rv-star" data-n="${n}" aria-label="${fmt(n)} ستاره">${STAR_SVG}</button>`
         )
         .join('')}
     </div>
@@ -1531,7 +1531,7 @@ function renderRvForm() {
     <textarea id="rv-comment" rows="3" placeholder="تجربهٔ شما از این محصول چیست؟ (حداقل ۲ کاراکتر)"></textarea>
     <div class="rv-form-foot">
       <span class="rv-hint">نظر شما با نام کاربری‌تان نمایش داده می‌شود.</span>
-      <button class="btn primary" onclick="window.rvSubmit()">ثبت نظر</button>
+      <button class="btn primary" data-action="rv-submit">ثبت نظر</button>
     </div>
   </div>`;
   if (rv.draftRating) $$('#rv-stars .rv-star').forEach((b, i) => b.classList.toggle('on', i < rv.draftRating));
@@ -1553,8 +1553,8 @@ function rvCard(r, isReply) {
     ? `<div class="rv-edit">
         <textarea id="rv-edit-${r.id}" rows="3">${escapeHtml(r.comment)}</textarea>
         <div class="rv-edit-actions">
-          <button class="btn primary small" onclick="window.rvSaveEdit('${r.id}')">ذخیره</button>
-          <button class="btn ghost small" onclick="window.rvCancelEdit()">انصراف</button>
+          <button class="btn primary small" data-action="rv-save-edit" data-id="${r.id}">ذخیره</button>
+          <button class="btn ghost small" data-action="rv-cancel-edit">انصراف</button>
         </div>
       </div>`
     : `<p class="rv-text">${escapeHtml(r.comment)}</p>`;
@@ -1562,8 +1562,8 @@ function rvCard(r, isReply) {
     ? `<div class="rv-reply-form">
         <textarea id="rv-reply-${r.id}" rows="2" placeholder="پاسخ فروشنده به این نظر…"></textarea>
         <div class="rv-edit-actions">
-          <button class="btn primary small" onclick="window.rvSaveReply('${r.id}')">ارسال پاسخ</button>
-          <button class="btn ghost small" onclick="window.rvCancelReply()">انصراف</button>
+          <button class="btn primary small" data-action="rv-save-reply" data-id="${r.id}">ارسال پاسخ</button>
+          <button class="btn ghost small" data-action="rv-cancel-reply">انصراف</button>
         </div>
       </div>`
     : '';
@@ -1581,14 +1581,14 @@ function rvCard(r, isReply) {
       </div>
       ${text}
       <div class="rv-actions">
-        <button class="rv-react like ${r.myReaction === 1 ? 'on' : ''}" onclick="window.rvReact('${r.id}', ${r.myReaction === 1 ? 0 : 1})" title="می‌پسندم" aria-label="لایک">
+        <button class="rv-react like ${r.myReaction === 1 ? 'on' : ''}" data-action="rv-react" data-id="${r.id}" data-val="${r.myReaction === 1 ? 0 : 1}" title="می‌پسندم" aria-label="لایک">
           ${RV_LIKE_IC}<span>${fmt(r.likes)}</span>
         </button>
-        <button class="rv-react dislike ${r.myReaction === -1 ? 'on' : ''}" onclick="window.rvReact('${r.id}', ${r.myReaction === -1 ? 0 : -1})" title="نمی‌پسندم" aria-label="دیسلایک">
+        <button class="rv-react dislike ${r.myReaction === -1 ? 'on' : ''}" data-action="rv-react" data-id="${r.id}" data-val="${r.myReaction === -1 ? 0 : -1}" title="نمی‌پسندم" aria-label="دیسلایک">
           ${RV_DISLIKE_IC}<span>${fmt(r.dislikes)}</span>
         </button>
-        ${canEdit ? `<button class="rv-link" onclick="window.rvEditStart('${r.id}')">ویرایش</button><button class="rv-link danger" onclick="window.rvDelete('${r.id}')">حذف</button>` : ''}
-        ${canReply ? `<button class="rv-link seller-link" onclick="window.rvReplyStart('${r.id}')">پاسخ فروشنده</button>` : ''}
+        ${canEdit ? `<button class="rv-link" data-action="rv-edit" data-id="${r.id}">ویرایش</button><button class="rv-link danger" data-action="rv-del" data-id="${r.id}">حذف</button>` : ''}
+        ${canReply ? `<button class="rv-link seller-link" data-action="rv-reply" data-id="${r.id}">پاسخ فروشنده</button>` : ''}
       </div>
       ${replyForm}
       ${replies ? `<div class="rv-replies">${replies}</div>` : ''}
@@ -1839,10 +1839,10 @@ function renderCart() {
       return `<div class="cart-item">
         <div class="top"><b>${escapeHtml(p.name)}</b><span>${money(p.price)}</span></div>
         <div class="qty-row">
-          <button onclick="changeCartQty('${p.id}', 1)">+</button>
+          <button data-action="cart-inc" data-id="${p.id}">+</button>
           <span>${fmt(c.quantity)}</span>
-          <button onclick="changeCartQty('${p.id}', -1)">−</button>
-          <button class="btn small danger" onclick="removeCartLine('${p.id}')">حذف</button>
+          <button data-action="cart-dec" data-id="${p.id}">−</button>
+          <button class="btn small danger" data-action="cart-del" data-id="${p.id}">حذف</button>
           <span class="line-total">${money(p.price * c.quantity)}</span>
         </div>
       </div>`;
@@ -1873,6 +1873,48 @@ document.addEventListener('keydown', (e) => {
 $('#checkout').addEventListener('click', () => {
   closeCart();
   location.hash = '#/checkout';
+});
+
+
+/* ---------------- رویدادهای واگذارشده (CSP بدون inline handler) ----------------
+   همهٔ دکمه‌ها با data-action از طریق یک شنوندهٔ سراسری dispatch می‌شوند تا
+   script-src-attr 'none' بدون از کار افتادن دکمه‌ها حفظ شود. */
+const ACTIONS = {
+  go: (el) => (location.hash = el.dataset.href || '#/'),
+  'add-card': (el) => addFromCard(el, el.dataset.id),
+  'add-qty': (el) => addToCart(el.dataset.id, Number(($('#pp-qty') || {}).value) || 1),
+  'cart-inc': (el) => changeCartQty(el.dataset.id, 1),
+  'cart-dec': (el) => changeCartQty(el.dataset.id, -1),
+  'cart-del': (el) => removeCartLine(el.dataset.id),
+  'edit-product': (el) => editProduct(el.dataset.id),
+  'del-product': (el) => deleteProduct(el.dataset.id),
+  'del-category': (el) => deleteCategory(el.dataset.id),
+  'del-draft': (el) => removeDraftLine(el.dataset.id),
+  'print-invoice': (el) => printInvoice(Number(el.dataset.id)),
+  'cancel-order': (el) => cancelOrder(Number(el.dataset.id)),
+  'order-status': (el) => setOrderStatus(Number(el.dataset.id), el.dataset.status),
+  'rv-login': () => rvLogin(),
+  'rv-more': () => rvMore(),
+  'rv-submit': () => rvSubmit(),
+  'rv-star': (el) => rvStarPick(Number(el.dataset.n)),
+  'rv-react': (el) => rvReact(el.dataset.id, Number(el.dataset.val)),
+  'rv-edit': (el) => rvEditStart(el.dataset.id),
+  'rv-save-edit': (el) => rvSaveEdit(el.dataset.id),
+  'rv-cancel-edit': () => rvCancelEdit(),
+  'rv-del': (el) => rvDelete(el.dataset.id),
+  'rv-reply': (el) => rvReplyStart(el.dataset.id),
+  'rv-save-reply': (el) => rvSaveReply(el.dataset.id),
+  'rv-cancel-reply': () => rvCancelReply(),
+};
+
+document.addEventListener('click', (e) => {
+  const t = e.target;
+  const el = t && t.closest ? t.closest('[data-action]') : null;
+  if (!el) return;
+  const fn = ACTIONS[el.dataset.action];
+  if (!fn) return;
+  if (el.tagName === 'BUTTON' && el.type === 'submit') e.preventDefault();
+  fn(el, e);
 });
 
 /* ---------------- شروع ---------------- */
