@@ -3,6 +3,13 @@
 if (process.env.E2E) {
   const { test, expect } = require('@playwright/test');
 
+  // راند ۱۴: خاموش کردن انیمیشن بی‌نهایت #cart-fab برای پایداری کلیک خودکار
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      document.documentElement.classList.add('no-anim');
+    });
+  });
+
   test('جریان کامل خرید: جستجو → محصول → سبد → تسویه → سفارش من', async ({ page }) => {
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e)));

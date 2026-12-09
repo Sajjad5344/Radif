@@ -1471,7 +1471,7 @@ function renderProductPage(p) {
 }
 
 /* ---------------- نظرات و بررسی‌ها ---------------- */
-const rv = { productId: null, offset: 0, total: 0, shown: 0, avg: 0, count: 0, items: [], draftRating: 0, editing: null, replyTo: null };
+const rv = { productId: null, offset: 0, total: 0, shown: 0, avg: 0, count: 0, items: [], draftRating: 0, editing: null, replyTo: null, canReview: false, reason: null };
 const RV_PAGE = 5;
 
 async function loadReviews(productId, append = false) {
@@ -1484,6 +1484,8 @@ async function loadReviews(productId, append = false) {
     rv.shown = data.shown;
     rv.avg = data.avg;
     rv.count = data.count;
+    rv.canReview = data.canReview === true;
+    rv.reason = data.reason || null;
     rv.items = append ? rv.items.concat(data.items) : data.items;
     renderReviews();
   } catch (e) {
@@ -1517,15 +1519,32 @@ function renderRvForm() {
     return;
   }
   const me = (currentUser.username || '?').trim().charAt(0);
+  const stars = (disabled) =>
+    [1, 2, 3, 4, 5]
+      .map(
+        (n) =>
+          `<button type="button" class="rv-star" data-n="${n}" data-action="rv-star" aria-label="${fmt(n)} ستاره"${disabled ? ' disabled aria-disabled="true"' : ''}>${STAR_SVG}</button>`
+      )
+      .join('');
+  if (!rv.canReview) {
+    // کاربر واردشده ولی مجاز به ثبت امتیاز نیست (فروشنده / نظر تکراری / بدون خرید تأییدشده):
+    // به‌جای فرم، توضیح + ستاره‌های غیرفعال — تا کاربر فکر نکند «ستاره کار نمی‌کند»
+    box.innerHTML = `<div class="rv-form-card">
+      <div class="rv-form-head"><span class="rv-avatar me">${escapeHtml(me)}</span><b>نظر شما</b></div>
+      <div class="rv-stars-wrap">
+        <div class="rv-stars disabled" id="rv-stars" role="radiogroup" aria-label="امتیاز دهید">${stars(true)}</div>
+        <span class="rv-stars-val" id="rv-stars-val"></span>
+      </div>
+      <div class="rv-why">${escapeHtml(rv.reason || 'در حال حاضر امکان ثبت امتیاز برای این محصول وجود ندارد')}</div>
+    </div>`;
+    return;
+  }
   box.innerHTML = `<div class="rv-form-card">
     <div class="rv-form-head"><span class="rv-avatar me">${escapeHtml(me)}</span><b>نظر شما</b></div>
-    <div class="rv-stars" id="rv-stars" role="radiogroup" aria-label="امتیاز دهید">
-      ${[1, 2, 3, 4, 5]
-        .map(
-          (n) =>
-            `<button type="button" class="rv-star" data-n="${n}" data-action="rv-star" data-n="${n}" aria-label="${fmt(n)} ستاره">${STAR_SVG}</button>`
-        )
-        .join('')}
+    <div class="rv-stars-wrap">
+      <div class="rv-stars" id="rv-stars" role="radiogroup" aria-label="امتیاز دهید">${stars(false)}</div>
+      <span class="rv-stars-val" id="rv-stars-val">${rv.draftRating ? fmt(rv.draftRating) + ' از ۵' : ''}</span>
+      <span class="rv-stars-hint">ستارهٔ ۱ سمت راست است</span>
     </div>
     <input type="hidden" id="rv-rating" value="${rv.draftRating || 0}" />
     <textarea id="rv-comment" rows="3" placeholder="تجربهٔ شما از این محصول چیست؟ (حداقل ۲ کاراکتر)"></textarea>
@@ -1534,7 +1553,23 @@ function renderRvForm() {
       <button class="btn primary" data-action="rv-submit">ثبت نظر</button>
     </div>
   </div>`;
-  if (rv.draftRating) $$('#rv-stars .rv-star').forEach((b, i) => b.classList.toggle('on', i < rv.draftRating));
+  paintRvStars(rv.draftRating || 0);
+  // پیش‌نمایش hover: ستاره‌ها تا محل نشانگر روشن می‌شوند، با خروج به مقدار انتخاب‌شده برمی‌گردند
+  const starsWrap = $('#rv-stars');
+  if (starsWrap) {
+    starsWrap.addEventListener('mouseover', (e) => {
+      const b = e.target.closest('.rv-star');
+      if (b) paintRvStars(Number(b.dataset.n) || 0);
+    });
+    starsWrap.addEventListener('mouseleave', () => paintRvStars(rv.draftRating || 0));
+  }
+}
+
+// روشن/خاموش کردن ستاره‌ها + متن «n از ۵» کنار آن‌ها
+function paintRvStars(n) {
+  $$('#rv-stars .rv-star').forEach((b, i) => b.classList.toggle('on', i < n));
+  const val = $('#rv-stars-val');
+  if (val) val.textContent = n ? fmt(n) + ' از ۵' : '';
 }
 
 const RV_LIKE_IC =
@@ -1623,7 +1658,7 @@ window.rvStarPick = (n) => {
   rv.draftRating = n;
   const hidden = $('#rv-rating');
   if (hidden) hidden.value = n;
-  $$('#rv-stars .rv-star').forEach((b, i) => b.classList.toggle('on', i < n));
+  paintRvStars(n);
 };
 
 window.rvSubmit = async () => {

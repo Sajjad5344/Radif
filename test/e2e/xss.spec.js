@@ -3,6 +3,13 @@
 if (process.env.E2E) {
   const { test, expect } = require('@playwright/test');
 
+  // راند ۱۴: خاموش کردن انیمیشن بی‌نهایت #cart-fab برای پایداری کلیک خودکار
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      document.documentElement.classList.add('no-anim');
+    });
+  });
+
   async function loginToken(request, username, password) {
     const res = await request.post('/api/auth/login', { data: { username, password } });
     expect(res.ok()).toBeTruthy();

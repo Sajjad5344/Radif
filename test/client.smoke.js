@@ -303,3 +303,75 @@ test('فیلترهای فروشگاه: دسته، چیپ فعال، پاک‌س�
   assert.equal(doc.getElementById('clear-filters').hidden, true);
   assert.equal(errors.length, 0, 'JS errors: ' + errors.join(' | '));
 });
+
+test('فرم نظر: خریدار بدون خرید تأییدشده به‌جای فرم، توضیح و ستارهٔ غیرفعال می‌بیند (راند ۱۴)', async () => {
+  const st = await (await fetch(BASE + '/api/state')).json();
+  const sam = st.products.find((p) => p.name.includes('سماور'));
+  assert.ok(sam, 'سماور seed');
+  // کاربر تازه بدون هیچ خریدی — قطعی و مستقل از تست‌های قبلی
+  const reg = await (await fetch(BASE + '/api/auth/register', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ username: 'rvui1', password: 'pass12' }),
+  })).json();
+  assert.ok(reg.token, 'ثبت‌نام کاربر تست: ' + JSON.stringify(reg));
+
+  const { dom, errors } = await makeDom('#/product/' + sam.id, reg.token);
+  const doc = dom.window.document;
+
+  const why = await waitFor(() => doc.querySelector('.rv-why'));
+  assert.ok(why, 'توضیح عدم امکان ثبت امتیاز نمایش داده شد');
+  assert.ok(why.textContent.includes('خریده باشید'), why.textContent);
+  const stars = doc.querySelectorAll('#rv-stars .rv-star');
+  assert.equal(stars.length, 5, 'پنج ستاره');
+  for (const s of stars) assert.equal(s.disabled, true, 'ستاره غیرفعال');
+  assert.ok(doc.querySelector('#rv-stars.disabled'), 'کانتینر ستاره‌ها disabled');
+  assert.equal(doc.getElementById('rv-comment'), null, 'فیلد متن نیست');
+  assert.equal(doc.getElementById('rv-rating'), null, 'اینپوت امتیاز نیست');
+  assert.equal(errors.length, 0, 'JS errors: ' + errors.join(' | '));
+  dom.window.close();
+});
+
+test('فرم نظر با ALLOW_UNVERIFIED_REVIEWS=1: فرم فعال، برچسب «n از ۵» و پیش‌نمایش hover (راند ۱۴)', async () => {
+  const st = await (await fetch(BASE + '/api/state')).json();
+  const sam = st.products.find((p) => p.name.includes('سماور'));
+  assert.ok(sam, 'سماور seed');
+  process.env.ALLOW_UNVERIFIED_REVIEWS = '1';
+  try {
+    const { dom, errors } = await makeDom('#/product/' + sam.id, buyerToken);
+    const doc = dom.window.document;
+    const w = dom.window;
+
+    const comment = await waitFor(() => doc.getElementById('rv-comment'));
+    assert.ok(comment, 'فیلد متن نظر نمایش داده شد');
+    const hint = doc.querySelector('.rv-stars-hint');
+    assert.ok(hint && hint.textContent.includes('سمت راست'), 'راهنمای «ستارهٔ ۱ سمت راست است»');
+    const stars = [...doc.querySelectorAll('#rv-stars .rv-star')];
+    assert.equal(stars.length, 5, 'پنج ستاره');
+    for (const s of stars) assert.equal(s.disabled, false, 'ستاره فعال');
+
+    // مقدار اولیه ۰: برچسب خالی و هیچ ستاره‌ای روشن نیست
+    assert.equal(doc.getElementById('rv-stars-val').textContent, '');
+    assert.equal(doc.querySelectorAll('#rv-stars .rv-star.on').length, 0);
+
+    // انتخاب ستارهٔ ۳ → برچسب «۳ از ۵» و سه ستاره روشن
+    stars[2].click();
+    assert.equal(doc.getElementById('rv-stars-val').textContent, '۳ از ۵');
+    assert.equal(doc.querySelectorAll('#rv-stars .rv-star.on').length, 3);
+
+    // hover روی ستارهٔ ۵ → پیش‌نمایش پنج ستاره + «۵ از ۵»
+    stars[4].dispatchEvent(new w.MouseEvent('mouseover', { bubbles: true }));
+    assert.equal(doc.querySelectorAll('#rv-stars .rv-star.on').length, 5);
+    assert.equal(doc.getElementById('rv-stars-val').textContent, '۵ از ۵');
+
+    // خروج نشانگر → بازگشت به مقدار انتخاب‌شده (۳)
+    doc.getElementById('rv-stars').dispatchEvent(new w.MouseEvent('mouseleave', { bubbles: true }));
+    assert.equal(doc.querySelectorAll('#rv-stars .rv-star.on').length, 3);
+    assert.equal(doc.getElementById('rv-stars-val').textContent, '۳ از ۵');
+
+    assert.equal(errors.length, 0, 'JS errors: ' + errors.join(' | '));
+    dom.window.close();
+  } finally {
+    delete process.env.ALLOW_UNVERIFIED_REVIEWS;
+  }
+});

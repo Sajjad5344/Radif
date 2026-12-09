@@ -3,6 +3,13 @@
 if (process.env.E2E) {
   const { test, expect } = require('@playwright/test');
 
+  // راند ۱۴: خاموش کردن انیمیشن بی‌نهایت #cart-fab برای پایداری کلیک خودکار
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      document.documentElement.classList.add('no-anim');
+    });
+  });
+
   test('فایل ناموجود /img با 404 جواب می‌دهد نه صفحهٔ HTML با 200', async ({ request }) => {
     const miss = await request.get('/img/does-not-exist.png');
     expect(miss.status()).toBe(404);
