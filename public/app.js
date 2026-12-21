@@ -157,8 +157,21 @@ async function refreshAuth() {
   }
 }
 
+/* نمونهٔ زندهٔ هیرو: یک کارت واقعی از دیتابیس — تایپوگرافی به‌جای تصویر تزئینی */
+function renderHeroDemo() {
+  const box = $('#hero-demo');
+  if (!box) return;
+  const inStock = state.products.filter((p) => stockOf(p) > 0);
+  const disc = inStock
+    .filter((p) => Number(p.discountPercent) > 0)
+    .sort((a, b) => (b.discountPercent || 0) - (a.discountPercent || 0))[0];
+  const p = disc || inStock[0] || state.products[0];
+  box.innerHTML = p ? productCard(p) : '';
+}
+
 function renderAll() {
   renderAuthUI();
+  renderHeroDemo();
   renderProductTable();
   renderMyOrders();
   renderOrdersMgmt();
@@ -1019,10 +1032,12 @@ async function renderStats() {
     : '';
 
   $('#stat-cards').innerHTML = alertHtml + `
+    <div class="stat-row">
     <div class="stat-card hero-stat"><div class="label">مجموع فروش (دریافتی کل)</div><div class="value blue">${money(stats.totalSales)}</div><div class="sub">کالا: ${money(stats.goodsSales)} · ارسال: ${money(stats.deliveryIncome)}<br/>${fmt(stats.invoiceCount)} فاکتور · ${fmt(stats.itemsSold)} قلم فروش</div></div>
     <div class="stat-card"><div class="label">مقدار خرید (بهای کالای فروخته‌شده)</div><div class="value amber">${money(stats.totalCost)}</div><div class="sub">بهای تمام‌شدهٔ اجناس فروخته‌شده</div></div>
     <div class="stat-card"><div class="label">سود خالص</div><div class="value green">${money(stats.totalProfit)}</div><div class="sub">فروش کالا ${money(stats.goodsSales)} − بهای تمام‌شده ${money(stats.totalCost)}<br/>ارسال در این عدد حساب نمی‌شود</div></div>
     <div class="stat-card"><div class="label">ارزش موجودی انبار</div><div class="value">${money(stats.inventoryValue)}</div><div class="sub">به قیمت خرید · ${fmt(stats.productCount)} محصول</div></div>
+    </div>
     <button type="button" class="stat-card stat-link" data-action="go-low-stock" aria-label="نمایش کالاهای کم‌موجودی"><div class="label">کالاهای کم‌موجودی</div><div class="value ${stats.lowStock > 0 ? 'red' : ''}">${fmt(stats.lowStock)}</div><div class="sub">موجودی ${fmt(th)} یا کمتر — برای دیدن فهرست کلیک کنید</div></button>
   `;
 
@@ -1439,12 +1454,12 @@ function productCard(p) {
   return `<article class="product-card${out ? ' out' : ''}" data-action="go" data-href="#/product/${p.id}">
     <div class="p-media">
       ${thumbHtml(p)}
-      ${badges ? `<div class="p-badges">${badges}</div>` : ''}
       ${out ? '<div class="p-out"><span>ناموجود</span></div>' : ''}
     </div>
     <div class="p-body">
       <span class="p-cat">${escapeHtml(catName(p.categoryId))}</span>
       <div class="p-name">${escapeHtml(p.name)}</div>
+      ${badges ? `<div class="p-badges">${badges}</div>` : ''}
       <div class="p-desc">${escapeHtml(p.description || '')}</div>
       ${rating.count ? `<div class="p-rate">${starsHtml(rating.avg, rating.count)}</div>` : ''}
       <div class="p-meta">

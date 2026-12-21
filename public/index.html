@@ -50,43 +50,33 @@
     <section class="hero">
       <div class="hero-inner">
         <div class="hero-copy">
-          <p class="hero-kicker">منتخب این هفته</p>
-          <h2>چیزهای <em>خوب</em>، با حوصله انتخاب شده‌اند</h2>
-          <p class="hero-sub">از الکترونیک تا خوراکی — قیمت منصفانه، موجودی شفاف و ارسال به سراسر ایران.</p>
+          <p class="hero-kicker">منتخب آذر ۱۴۰۵</p>
+          <h2>چیزهای <em>خوب</em>، آهسته انتخاب شده‌اند</h2>
+          <p class="hero-sub">الکترونیک، پوشاک، خوراکی و لوازم خانگی — قیمت و موجودی را همان‌جا می‌بینی، بدون حاشیه.</p>
           <form id="shop-search-form" class="hero-search">
             <svg class="search-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
             <input type="search" id="shop-search" placeholder="جستجو در میان محصولات…" />
             <button class="btn primary" type="submit">جستجو</button>
           </form>
           <div class="hero-chips">
-            <span class="chip-label">پرطرفدار:</span>
+            <span class="chip-label">دسته‌ها:</span>
             <button type="button" class="hero-chip" data-action="go" data-href="#/search?q=الکترونیک">الکترونیک</button>
             <button type="button" class="hero-chip" data-action="go" data-href="#/search?q=خوراکی">خوراکی</button>
             <button type="button" class="hero-chip" data-action="go" data-href="#/search?q=پوشاک">پوشاک</button>
             <button type="button" class="hero-chip" data-action="go" data-href="#/search?q=لوازم خانگی">لوازم خانگی</button>
           </div>
         </div>
-        <div class="hero-art" aria-hidden="true">
-          <div class="art-panel">
-            <div class="art-dots"></div>
-            <div class="art-stat"><b>+۱۰</b><span>محصول متنوع</span></div>
-            <div class="art-card art-card-a">
-              <span class="art-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/></svg></span>
-              <span><b>ارسال سریع</b><small>پیک، پست یا تحویل حضوری</small></span>
-            </div>
-            <div class="art-card art-card-b">
-              <span class="art-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18"/><path d="M7 15h4"/></svg></span>
-              <span><b>پرداخت در محل</b><small>بدون کارت و درگاه، هنگام تحویل</small></span>
-            </div>
-            <div class="art-ring"></div>
-          </div>
+        <div class="hero-demo">
+          <div class="demo-cap"><span class="demo-rule" aria-hidden="true"></span>نمونهٔ زنده از همین کاتالوگ</div>
+          <div id="hero-demo"></div>
+          <p class="demo-note">قیمت و تخفیف، همین‌جا از دیتابیس خوانده می‌شود — همان‌چه در سبد می‌بینی.</p>
         </div>
       </div>
     </section>
 
     <section class="deals" id="deals" hidden>
       <div class="deals-head">
-        <h2><span class="deals-ic" data-ic="tag"></span> تخفیف‌های ویژه</h2>
+        <h2><span class="sec-no">۰۱</span><span class="deals-ic" data-ic="tag"></span> تخفیف‌های این هفته</h2>
         <button class="btn ghost small" id="all-deals">همهٔ تخفیف‌ها</button>
       </div>
       <div class="product-grid deals-grid" id="deals-grid"></div>
@@ -460,7 +450,6 @@
 
   <!-- ================= پابرگ ================= -->
   <footer class="site-footer">
-    <div class="foot-glow"></div>
     <div class="foot-grid">
       <div class="foot-col foot-about">
         <div class="foot-brand">
@@ -475,8 +464,8 @@
         </div>
         <h4>درباره ما</h4>
         <p>
-          ردیف یک فروشگاه آنلاین با پنل مدیریت کامل است؛ صاحب فروشگاه اجناس، قیمت و موجودی را ثبت می‌کند،
-          فاکتور می‌زند و روند فروش و سود را دنبال می‌کند، و خریداران می‌توانند با جستجو و فیلتر، کالای موردنظرشان را پیدا کنند.
+          ردیف فروشگاه کوچکی است با پنل مدیریت کامل؛ فروشنده اجناس و موجودی را ثبت می‌کند و روند فروش را دنبال می‌کند،
+          خریدار با جستجو و فیلتر کالایش را پیدا می‌کند.
         </p>
       </div>
       <div class="foot-col">
